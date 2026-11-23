@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sport_ground
+      POSTGRES_USER: sport_ground
+      POSTGRES_PASSWORD: sport_ground
+    ports:
+      - "5432:5432"
+    volumes:
+      - sport-ground-postgres:/var/lib/postgresql/data
+
+volumes:
+  sport-ground-postgres:
