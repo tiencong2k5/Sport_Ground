@@ -1,0 +1,327 @@
+import { apiRequest } from '../../lib/api'
+
+// ---------- Kiểu dữ liệu ----------
+
+export type OwnerStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type DayType = 'WEEKDAY' | 'WEEKEND'
+export type OwnerBookingStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
+export type SlotStatus = 'available' | 'pending' | 'booked' | 'blocked' | 'past'
+
+export interface OwnerProfile {
+  businessName: string
+  phone: string
+  address: string
+  status: OwnerStatus
+  rejectReason: string | null
+  reviewedAt: string | null
+  createdAt: string
+}
+
+export interface OwnerSession {
+  accessToken: string
+  user: { id: string; email: string; name: string; role: string }
+  ownerProfile: OwnerProfile
+}
+
+export interface OperatingHour {
+  dayOfWeek: number
+  openMinute: number
+  closeMinute: number
+  isClosed: boolean
+}
+
+export interface Venue {
+  id: string
+  name: string
+  address: string
+  district: string
+  city: string
+  phone: string | null
+  description: string | null
+  imageUrls: string[]
+  slotMinutes: number
+  isActive: boolean
+  hours: OperatingHour[]
+  _count?: { fields: number }
+}
+
+export interface PriceRule {
+  id?: string
+  dayType: DayType
+  startMinute: number
+  endMinute: number
+  pricePerHour: number
+  label?: string | null
+}
+
+export interface OwnerField {
+  id: string
+  name: string
+  sportType: string
+  description: string | null
+  pricePerHour: number
+  isActive: boolean
+  venueId: string
+  priceRules?: PriceRule[]
+}
+
+export interface VenueDetail extends Venue {
+  fields: OwnerField[]
+}
+
+export interface FieldDetail extends OwnerField {
+  venue: Venue
+  priceRules: PriceRule[]
+}
+
+export interface FieldBlock {
+  id: string
+  fieldId: string
+  startAt: string
+  endAt: string
+  reason: string | null
+}
+
+export interface OwnerBooking {
+  id: string
+  startAt: string
+  endAt: string
+  status: OwnerBookingStatus
+  totalPrice: number | null
+  rejectReason: string | null
+  decidedAt: string | null
+  createdAt: string
+  user: { id: string; name: string; email: string }
+  field: {
+    id: string
+    name: string
+    sportType: string
+    venue: { id: string; name: string } | null
+  }
+}
+
+export interface Paginated<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface Slot {
+  startAt: string
+  endAt: string
+  startMinute: number
+  endMinute: number
+  label: string
+  status: SlotStatus
+  price: number
+  bookingId?: string
+  blockId?: string
+  blockReason?: string | null
+}
+
+export interface DaySchedule {
+  date: string
+  dayOfWeek: number
+  isClosed: boolean
+  openMinute: number | null
+  closeMinute: number | null
+  slots: Slot[]
+}
+
+export interface VenueSchedule {
+  venue: { id: string; name: string; slotMinutes: number }
+  date: string
+  fields: { field: { id: string; name: string; sportType: string; isActive: boolean }; day: DaySchedule }[]
+}
+
+export interface FieldSchedule {
+  field: { id: string; name: string; sportType: string }
+  venue: { id: string; name: string; slotMinutes: number }
+  days: DaySchedule[]
+  bookings: (Omit<OwnerBooking, 'field'> & { fieldId: string })[]
+}
+
+export interface RevenueReport {
+  groupBy: 'day' | 'month'
+  from: string
+  to: string
+  totalRevenue: number
+  totalBookings: number
+  series: { period: string; revenue: number; bookings: number }[]
+  byField: {
+    fieldId: string
+    fieldName: string
+    venueId: string
+    venueName: string
+    revenue: number
+    bookings: number
+  }[]
+}
+
+export interface OwnerOverview {
+  today: { revenue: number; bookings: number }
+  month: { revenue: number; bookings: number }
+  pendingBookings: number
+  activeVenues: number
+  activeFields: number
+}
+
+export interface PriceQuote {
+  totalPrice: number
+  segments: {
+    date: string
+    dayType: DayType
+    startMinute: number
+    endMinute: number
+    pricePerHour: number
+    label: string | null
+    amount: number
+  }[]
+}
+
+// ---------- Input ----------
+
+export interface RegisterOwnerInput {
+  email: string
+  name: string
+  password: string
+  businessName: string
+  phone: string
+  address: string
+}
+
+export type OwnerBusinessInput = Pick<RegisterOwnerInput, 'businessName' | 'phone' | 'address'>
+
+export interface VenueInput {
+  name: string
+  address: string
+  district: string
+  city: string
+  phone?: string
+  description?: string
+  imageUrls?: string[]
+  slotMinutes?: number
+  isActive?: boolean
+}
+
+export interface FieldInput {
+  name: string
+  sportType: string
+  description?: string
+  pricePerHour: number
+  isActive?: boolean
+}
+
+export interface BlockInput {
+  startAt: string
+  endAt: string
+  reason?: string
+  rejectConflicting?: boolean
+}
+
+export interface BookingQuery {
+  status?: OwnerBookingStatus
+  venueId?: string
+  fieldId?: string
+  from?: string
+  to?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface RevenueQuery {
+  groupBy?: 'day' | 'month'
+  from?: string
+  to?: string
+  venueId?: string
+  fieldId?: string
+}
+
+// ---------- Gọi API ----------
+
+const auth = { authenticated: true } as const
+const json = (method: string, body: unknown) => ({
+  ...auth,
+  method,
+  body: JSON.stringify(body),
+})
+
+function toQuery(params: object) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+const id = encodeURIComponent
+
+export async function registerOwner(input: RegisterOwnerInput) {
+  const session = await apiRequest<OwnerSession>('/owner/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  sessionStorage.setItem('accessToken', session.accessToken)
+  return session
+}
+
+export const getOwnerProfile = () => apiRequest<OwnerProfile>('/owner/profile', auth)
+export const updateOwnerProfile = (input: OwnerBusinessInput) =>
+  apiRequest<OwnerProfile>('/owner/profile', json('PUT', input))
+
+export const getOverview = () => apiRequest<OwnerOverview>('/owner/overview', auth)
+
+export const getVenues = () => apiRequest<Venue[]>('/owner/venues', auth)
+export const getVenue = (venueId: string) => apiRequest<VenueDetail>(`/owner/venues/${id(venueId)}`, auth)
+export const createVenue = (input: VenueInput) => apiRequest<Venue>('/owner/venues', json('POST', input))
+export const updateVenue = (venueId: string, input: Partial<VenueInput>) =>
+  apiRequest<Venue>(`/owner/venues/${id(venueId)}`, json('PATCH', input))
+export const deleteVenue = (venueId: string) =>
+  apiRequest<{ deleted: boolean; deactivated: boolean }>(`/owner/venues/${id(venueId)}`, {
+    ...auth,
+    method: 'DELETE',
+  })
+export const setVenueHours = (venueId: string, days: OperatingHour[]) =>
+  apiRequest<OperatingHour[]>(`/owner/venues/${id(venueId)}/hours`, json('PUT', { days }))
+
+export const createField = (venueId: string, input: FieldInput) =>
+  apiRequest<OwnerField>(`/owner/venues/${id(venueId)}/fields`, json('POST', input))
+export const getField = (fieldId: string) => apiRequest<FieldDetail>(`/owner/fields/${id(fieldId)}`, auth)
+export const updateField = (fieldId: string, input: Partial<FieldInput>) =>
+  apiRequest<OwnerField>(`/owner/fields/${id(fieldId)}`, json('PATCH', input))
+export const deleteField = (fieldId: string) =>
+  apiRequest<{ deleted: boolean; deactivated: boolean }>(`/owner/fields/${id(fieldId)}`, {
+    ...auth,
+    method: 'DELETE',
+  })
+
+export const setPriceRules = (fieldId: string, rules: PriceRule[]) =>
+  apiRequest<PriceRule[]>(`/owner/fields/${id(fieldId)}/price-rules`, json('PUT', { rules }))
+export const getPriceQuote = (fieldId: string, startAt: string, endAt: string) =>
+  apiRequest<PriceQuote>(`/owner/fields/${id(fieldId)}/price-quote${toQuery({ startAt, endAt })}`, auth)
+
+export const getBlocks = (fieldId: string) => apiRequest<FieldBlock[]>(`/owner/fields/${id(fieldId)}/blocks`, auth)
+export const createBlock = (fieldId: string, input: BlockInput) =>
+  apiRequest<{ block: FieldBlock; rejectedBookingIds: string[] }>(
+    `/owner/fields/${id(fieldId)}/blocks`,
+    json('POST', input),
+  )
+export const deleteBlock = (blockId: string) =>
+  apiRequest<{ deleted: boolean }>(`/owner/blocks/${id(blockId)}`, { ...auth, method: 'DELETE' })
+
+export const getOwnerBookings = (query: BookingQuery) =>
+  apiRequest<Paginated<OwnerBooking>>(`/owner/bookings${toQuery(query)}`, auth)
+export const confirmBooking = (bookingId: string) =>
+  apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/confirm`, { ...auth, method: 'PATCH' })
+export const rejectBooking = (bookingId: string, reason: string) =>
+  apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/reject`, json('PATCH', { reason }))
+
+export const getVenueSchedule = (venueId: string, date: string) =>
+  apiRequest<VenueSchedule>(`/owner/venues/${id(venueId)}/schedule${toQuery({ date })}`, auth)
+export const getFieldSchedule = (fieldId: string, from: string, to: string) =>
+  apiRequest<FieldSchedule>(`/owner/fields/${id(fieldId)}/schedule${toQuery({ from, to })}`, auth)
+
+export const getRevenue = (query: RevenueQuery) =>
+  apiRequest<RevenueReport>(`/owner/revenue${toQuery(query)}`, auth)

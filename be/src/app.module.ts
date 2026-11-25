@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { FieldsModule } from './fields/fields.module';
 import { HealthModule } from './health/health.module';
+import { OwnerModule } from './owner/owner.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 
@@ -29,6 +30,7 @@ import { UsersModule } from './users/users.module';
     FieldsModule,
     BookingsModule,
     HealthModule,
+    OwnerModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { confirmBooking, rejectBooking, type OwnerBooking } from '../owner.api'
+import { errorMessage } from '../owner.format'
+
+/** Nút Xác nhận / Từ chối (kèm lý do) cho một đơn đang chờ duyệt. */
+export function BookingActions({
+  booking,
+  onDone,
+}: {
+  booking: Pick<OwnerBooking, 'id' | 'status'>
+  onDone: (message: string) => void
+}) {
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  if (booking.status !== 'PENDING') return null
+
+  const run = async (action: () => Promise<unknown>, message: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      onDone(message)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (rejecting) {
+    return (
+      <div className="owner-reject">
+        <input
+          autoFocus
+          value={reason}
+          maxLength={255}
+          placeholder="Lý do từ chối"
+          aria-label="Lý do từ chối"
+          onChange={(event) => setReason(event.target.value)}
+        />
+        <button
+          className="owner-button owner-button--small owner-button--danger"
+          disabled={busy || reason.trim().length < 3}
+          onClick={() => run(() => rejectBooking(booking.id, reason.trim()), 'Đã từ chối đơn.')}
+        >
+          Từ chối
+        </button>
+        <button className="owner-button owner-button--small" onClick={() => setRejecting(false)}>
+          Hủy
+        </button>
+        {error && <span className="owner-inline-error">{error}</span>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="owner-row-actions">
+      <button
+        className="owner-button owner-button--small owner-button--primary"
+        disabled={busy}
+        onClick={() => run(() => confirmBooking(booking.id), 'Đã xác nhận đơn.')}
+      >
+        Xác nhận
+      </button>
+      <button className="owner-button owner-button--small" disabled={busy} onClick={() => setRejecting(true)}>
+        Từ chối
+      </button>
+      {error && <span className="owner-inline-error">{error}</span>}
+    </div>
+  )
+}

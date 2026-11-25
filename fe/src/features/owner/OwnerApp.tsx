@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react'
+import { ApiError } from '../../lib/api'
+import { logout } from '../auth/auth.api'
+import { getOwnerProfile, type OwnerProfile } from './owner.api'
+import { navigate, useHashPath } from './navigation'
+import { errorMessage } from './owner.format'
+import { BookingsPage } from './pages/BookingsPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { FieldDetailPage } from './pages/FieldDetailPage'
+import { OwnerAuthPage } from './pages/OwnerAuthPage'
+import { OwnerStatusPage } from './pages/OwnerStatusPage'
+import { RevenuePage } from './pages/RevenuePage'
+import { SchedulePage } from './pages/SchedulePage'
+import { VenueDetailPage } from './pages/VenueDetailPage'
+import { VenuesPage } from './pages/VenuesPage'
+import './owner.css'
+
+const NAV = [
+  { path: '/', label: 'Tổng quan', icon: '◧' },
+  { path: '/venues', label: 'Cụm sân', icon: '▦' },
+  { path: '/bookings', label: 'Đơn đặt sân', icon: '✓' },
+  { path: '/schedule', label: 'Lịch sân', icon: '▤' },
+  { path: '/revenue', label: 'Doanh thu', icon: '↗' },
+  { path: '/profile', label: 'Hồ sơ chủ sân', icon: '◉' },
+]
+
+type Session =
+  | { state: 'checking' }
+  | { state: 'anonymous'; message?: string }
+  | { state: 'ready'; profile: OwnerProfile }
+
+export default function OwnerApp() {
+  // Bỏ phần query (?venue=...) — trang tự đọc nếu cần.
+  const path = useHashPath().split('?')[0]
+  const [session, setSession] = useState<Session>(() =>
+    sessionStorage.getItem('accessToken') ? { state: 'checking' } : { state: 'anonymous' },
+  )
+
+  useEffect(() => {
+    if (session.state !== 'checking') return
+    getOwnerProfile()
+      .then((profile) => setSession({ state: 'ready', profile }))
+      .catch((error: unknown) => {
+        logout()
+        setSession({
+          state: 'anonymous',
+          message:
+            error instanceof ApiError && (error.status === 401 || error.status === 403)
+              ? 'Phiên đăng nhập hết hạn hoặc tài khoản không phải chủ sân.'
+              : errorMessage(error),
+        })
+      })
+  }, [session.state])
+
+  const signOut = () => {
+    logout()
+    setSession({ state: 'anonymous' })
+    navigate('/')
+  }
+
+  if (session.state === 'checking') {
+    return <div className="owner-center">Đang tải…</div>
+  }
+  if (session.state === 'anonymous') {
+    return (
+      <OwnerAuthPage
+        message={session.message}
+        onSignedIn={(profile) => setSession({ state: 'ready', profile })}
+      />
+    )
+  }
+
+  const { profile } = session
+  const approved = profile.status === 'APPROVED'
+  const onProfileChange = (next: OwnerProfile) => setSession({ state: 'ready', profile: next })
+
+  let page
+  if (!approved || path === '/profile') {
+    page = <OwnerStatusPage profile={profile} onChange={onProfileChange} />
+  } else {
+    page = renderRoute(path)
+  }
+
+  const active = '/' + (path.split('/')[1] ?? '')
+  return (
+    <div className="owner-shell">
+      <aside className="owner-sidebar">
+        <a className="brand owner-brand" href="/" aria-label="Sport Ground trang chủ">
+          <span className="brand-mark">S</span>
+          <span>
+            sport<span className="brand-light">ground</span>
+          </span>
+        </a>
+        <p className="owner-sidebar-caption">Kênh chủ sân</p>
+        <nav className="owner-nav">
+          {NAV.map((item) => {
+            const disabled = !approved && item.path !== '/profile'
+            const isActive =
+              item.path === active ||
+              (item.path === '/venues' && active === '/fields')
+            return (
+              <a
+                key={item.path}
+                href={`#${item.path}`}
+                className={`owner-nav-link${isActive ? ' is-active' : ''}${disabled ? ' is-disabled' : ''}`}
+                aria-disabled={disabled}
+                onClick={(event) => disabled && event.preventDefault()}
+              >
+                <span aria-hidden="true">{item.icon}</span>
+                {item.label}
+              </a>
+            )
+          })}
+        </nav>
+        <div className="owner-sidebar-footer">
+          <strong>{profile.businessName}</strong>
+          <span className={`owner-badge owner-badge--${profile.status.toLowerCase()}`}>
+            {profile.status === 'APPROVED' ? 'Đã duyệt' : profile.status === 'PENDING' ? 'Chờ duyệt' : 'Bị từ chối'}
+          </span>
+          <button className="owner-link-button" onClick={signOut}>
+            Đăng xuất
+          </button>
+        </div>
+      </aside>
+      <main className="owner-main">{page}</main>
+    </div>
+  )
+}
+
+function renderRoute(path: string) {
+  const [, section, param] = path.split('/')
+  switch (section) {
+    case '':
+    case undefined:
+      return <DashboardPage />
+    case 'venues':
+      return param ? <VenueDetailPage key={param} venueId={param} /> : <VenuesPage />
+    case 'fields':
+      return param ? <FieldDetailPage key={param} fieldId={param} /> : <VenuesPage />
+    case 'bookings':
+      return <BookingsPage />
+    case 'schedule':
+      return <SchedulePage />
+    case 'revenue':
+      return <RevenuePage />
+    default:
+      return <DashboardPage />
+  }
+}
