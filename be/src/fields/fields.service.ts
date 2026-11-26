@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client';
+import { BookingStatus, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SearchFieldsDto } from './dto/search-fields.dto';
+import { TimeRange, toTimeRange } from './time-range';
 
 @Injectable()
 export class FieldsService {
@@ -14,11 +15,26 @@ export class FieldsService {
     });
   }
 
-  search(query: SearchFieldsDto) {
-    return this.prisma.sportField.findMany({
-      where: this.buildSearchWhere(query),
+  async search(query: SearchFieldsDto) {
+    const range = toTimeRange(query.date, query.startTime, query.endTime);
+
+    const fields = await this.prisma.sportField.findMany({
+      where: this.buildSearchWhere(query, range),
       orderBy: [{ location: 'asc' }, { name: 'asc' }],
     });
+
+    const quantity = query.quantity ?? 1;
+    if (quantity <= 1) return fields;
+
+    // Chỉ giữ những khu vực còn đủ số sân trống cùng môn để đặt cùng lúc
+    const groupSizes = new Map<string, number>();
+    for (const field of fields) {
+      const key = this.groupKey(field);
+      groupSizes.set(key, (groupSizes.get(key) ?? 0) + 1);
+    }
+    return fields.filter(
+      (field) => (groupSizes.get(this.groupKey(field)) ?? 0) >= quantity,
+    );
   }
 
   async getFilterOptions() {
@@ -53,8 +69,13 @@ export class FieldsService {
     return field;
   }
 
+  private groupKey(field: { location: string; sportType: string }) {
+    return `${field.location.toLowerCase()}|${field.sportType.toLowerCase()}`;
+  }
+
   private buildSearchWhere(
     query: SearchFieldsDto,
+    range?: TimeRange,
   ): Prisma.SportFieldWhereInput {
     return {
       isActive: true,
@@ -63,6 +84,15 @@ export class FieldsService {
       }),
       ...(query.area && {
         location: { contains: query.area, mode: 'insensitive' },
+      }),
+      ...(range && {
+        bookings: {
+          none: {
+            status: { not: BookingStatus.CANCELLED },
+            startAt: { lt: range.endAt },
+            endAt: { gt: range.startAt },
+          },
+        },
       }),
     };
   }
