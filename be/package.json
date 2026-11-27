@@ -13,7 +13,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed:owner": "nest build && node dist/owner/dev/seed-owner.js",
     "owner:approve": "nest build && node dist/owner/dev/approve-owner.js",
-    "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/owner/pricing/price-calculator.spec.js"
+    "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/owner/pricing/price-calculator.spec.js",
+    "db:seed:fields": "nest build && node dist/fields/dev/seed-fields.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
