@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FieldSearch } from './features/fields/FieldSearch'
 import { getHealth } from './lib/health.api'
 import './App.css'
 
@@ -15,7 +16,7 @@ const modules = [
     number: '02',
     title: 'Danh sách sân',
     description: 'Khám phá sân theo bộ môn và địa điểm.',
-    status: 'API đã khởi tạo',
+    status: 'Tìm kiếm & lọc sân',
   },
   {
     number: '03',
@@ -73,8 +74,8 @@ function App() {
             Khung dự án đã sẵn sàng. Các thành viên có thể phát triển từng
             module độc lập trên cùng nền tảng.
           </p>
-          <a className="primary-link" href="#modules">
-            Khám phá các module <span aria-hidden="true">↓</span>
+          <a className="primary-link" href="#search">
+            Tìm sân ngay <span aria-hidden="true">↓</span>
           </a>
         </div>
         <div className="hero-card" aria-label="Tổng quan kiến trúc">
@@ -93,6 +94,8 @@ function App() {
           </div>
         </div>
       </section>
+
+      <FieldSearch />
 
       <section className="modules-section" id="modules">
         <div className="section-heading">
