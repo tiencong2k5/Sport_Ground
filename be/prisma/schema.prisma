@@ -36,6 +36,7 @@ model SportField {
   location      String
   description   String?
   pricePerHour  Int
+  imageUrls     String[]  @default([])
   isActive      Boolean   @default(true)
   bookings      Booking[]
   createdAt     DateTime  @default(now())
