@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { BookingStatus, Prisma } from '../generated/prisma/client';
+import {
+  occupyingBookingWhere,
+  overlapsWhere,
+} from '../bookings/booking-occupancy';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SearchFieldsDto } from './dto/search-fields.dto';
 import { TimeRange, toTimeRange } from './time-range';
@@ -88,9 +92,8 @@ export class FieldsService {
       ...(range && {
         bookings: {
           none: {
-            status: { not: BookingStatus.CANCELLED },
-            startAt: { lt: range.endAt },
-            endAt: { gt: range.startAt },
+            ...occupyingBookingWhere(),
+            ...overlapsWhere(range.startAt, range.endAt),
           },
         },
       }),

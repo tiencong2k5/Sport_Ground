@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { BookingStatus } from '../generated/prisma/client';
+import {
+  occupyingBookingWhere,
+  overlapsWhere,
+} from '../bookings/booking-occupancy';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { FieldsService } from './fields.service';
@@ -15,12 +18,6 @@ import {
 } from './schedule';
 
 export type SlotStatus = 'available' | 'booked' | 'past';
-
-/** Các trạng thái đơn đang chiếm khung giờ */
-export const OCCUPYING_STATUSES: BookingStatus[] = [
-  BookingStatus.PENDING,
-  BookingStatus.CONFIRMED,
-];
 
 @Injectable()
 export class AvailabilityService {
@@ -39,9 +36,8 @@ export class AvailabilityService {
     const bookings = await this.prisma.booking.findMany({
       where: {
         fieldId: field.id,
-        status: { in: OCCUPYING_STATUSES },
-        startAt: { lt: rangeEnd },
-        endAt: { gt: rangeStart },
+        ...occupyingBookingWhere(),
+        ...overlapsWhere(rangeStart, rangeEnd),
       },
       select: { startAt: true, endAt: true },
     });

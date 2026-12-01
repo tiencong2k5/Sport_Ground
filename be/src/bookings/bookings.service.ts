@@ -4,11 +4,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BookingStatus, Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
 import { validateSlotRange } from '../fields/schedule';
+import {
+  isOverlapViolation,
+  occupyingBookingWhere,
+  overlapsWhere,
+} from './booking-occupancy';
 import { CreateBookingDto } from './dto/create-booking.dto';
+
+type Transaction = Prisma.TransactionClient;
 
 @Injectable()
 export class BookingsService {
@@ -26,52 +33,71 @@ export class BookingsService {
     const startAt = new Date(input.startAt);
     const endAt = new Date(input.endAt);
     this.assertBookableRange(startAt, endAt);
+    const fieldId = await this.getActiveFieldId(input.fieldId);
 
+    return this.reserve(fieldId, startAt, endAt, (transaction) =>
+      transaction.booking.create({
+        data: {
+          userId: user.userId,
+          fieldId,
+          startAt,
+          endAt,
+          contactName: input.contactName,
+          contactPhone: input.contactPhone,
+          note: input.note || null,
+        },
+        include: { field: true },
+      }),
+    );
+  }
+
+  private async getActiveFieldId(fieldId: string) {
     const field = await this.prisma.sportField.findFirst({
-      where: { id: input.fieldId, isActive: true },
+      where: { id: fieldId, isActive: true },
       select: { id: true },
     });
     if (!field) {
       throw new NotFoundException('Field not found');
     }
+    return field.id;
+  }
 
+  /**
+   * Chống đặt trùng 2 lớp:
+   * 1. Trong transaction Serializable kiểm tra trước có đơn giao khung giờ không (báo lỗi rõ ràng).
+   * 2. Exclusion constraint "Booking_no_overlap" ở database chặn tuyệt đối khi có request đồng thời.
+   */
+  private async reserve<T>(
+    fieldId: string,
+    startAt: Date,
+    endAt: Date,
+    write: (transaction: Transaction) => Promise<T>,
+  ): Promise<T> {
     try {
       return await this.prisma.$transaction(
         async (transaction) => {
-          const overlappingBooking = await transaction.booking.findFirst({
+          const overlapping = await transaction.booking.findFirst({
             where: {
-              fieldId: field.id,
-              status: { not: BookingStatus.CANCELLED },
-              startAt: { lt: endAt },
-              endAt: { gt: startAt },
+              fieldId,
+              ...occupyingBookingWhere(),
+              ...overlapsWhere(startAt, endAt),
             },
             select: { id: true },
           });
-          if (overlappingBooking) {
+          if (overlapping) {
             throw new ConflictException(
               'The field is already booked for this time',
             );
           }
-
-          return transaction.booking.create({
-            data: {
-              userId: user.userId,
-              fieldId: field.id,
-              startAt,
-              endAt,
-              contactName: input.contactName,
-              contactPhone: input.contactPhone,
-              note: input.note || null,
-            },
-            include: { field: true },
-          });
+          return write(transaction);
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
     } catch (error) {
       if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2034'
+        (error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2034') ||
+        isOverlapViolation(error)
       ) {
         throw new ConflictException(
           'The field was booked concurrently; please try another time',
