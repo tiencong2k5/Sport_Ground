@@ -7,6 +7,7 @@ import {
 import { BookingStatus, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
+import { validateSlotRange } from '../fields/schedule';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 @Injectable()
@@ -24,9 +25,7 @@ export class BookingsService {
   async create(user: AuthenticatedUser, input: CreateBookingDto) {
     const startAt = new Date(input.startAt);
     const endAt = new Date(input.endAt);
-    if (endAt <= startAt) {
-      throw new BadRequestException('endAt must be later than startAt');
-    }
+    this.assertBookableRange(startAt, endAt);
 
     const field = await this.prisma.sportField.findFirst({
       where: { id: input.fieldId, isActive: true },
@@ -60,6 +59,9 @@ export class BookingsService {
               fieldId: field.id,
               startAt,
               endAt,
+              contactName: input.contactName,
+              contactPhone: input.contactPhone,
+              note: input.note || null,
             },
             include: { field: true },
           });
@@ -76,6 +78,16 @@ export class BookingsService {
         );
       }
       throw error;
+    }
+  }
+
+  private assertBookableRange(startAt: Date, endAt: Date, now = new Date()) {
+    const message = validateSlotRange(startAt, endAt);
+    if (message) {
+      throw new BadRequestException(message);
+    }
+    if (startAt <= now) {
+      throw new BadRequestException('Cannot book a time slot in the past');
     }
   }
 }

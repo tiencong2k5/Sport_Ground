@@ -5,6 +5,7 @@ import {
   buildDaySlots,
   vnDateString,
   vnDateTime,
+  validateSlotRange,
   vnMinuteOfDay,
 } from './schedule';
 
@@ -36,5 +37,22 @@ describe('schedule', () => {
     assert.equal(slots.length, 18);
     assert.equal(slots[0].startTime, '05:00');
     assert.equal(slots.at(-1)?.endTime, '23:00');
+  });
+});
+
+describe('validateSlotRange', () => {
+  const at = (time: string) => new Date(`2026-12-01T${time}:00+07:00`);
+
+  it('chấp nhận một hoặc nhiều khung liên tiếp', () => {
+    assert.equal(validateSlotRange(at('18:00'), at('19:00')), null);
+    assert.equal(validateSlotRange(at('17:00'), at('20:00')), null);
+  });
+
+  it('từ chối khung lệch lưới, ngoài giờ mở cửa hoặc quá dài', () => {
+    assert.match(validateSlotRange(at('18:30'), at('19:30')) ?? '', /slots/);
+    assert.match(validateSlotRange(at('04:00'), at('05:00')) ?? '', /between/);
+    assert.match(validateSlotRange(at('22:00'), at('23:30')) ?? '', /between/);
+    assert.match(validateSlotRange(at('10:00'), at('15:00')) ?? '', /at most/);
+    assert.match(validateSlotRange(at('19:00'), at('18:00')) ?? '', /later/);
   });
 });
