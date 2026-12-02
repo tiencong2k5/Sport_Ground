@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { BookingStatus } from '../generated/prisma/client';
 import {
   occupyingBookingWhere,
   overlapsWhere,
@@ -17,7 +18,7 @@ import {
   vnDateTime,
 } from './schedule';
 
-export type SlotStatus = 'available' | 'booked' | 'past';
+export type SlotStatus = 'available' | 'held' | 'booked' | 'past';
 
 @Injectable()
 export class AvailabilityService {
@@ -36,10 +37,10 @@ export class AvailabilityService {
     const bookings = await this.prisma.booking.findMany({
       where: {
         fieldId: field.id,
-        ...occupyingBookingWhere(),
+        ...occupyingBookingWhere(now),
         ...overlapsWhere(rangeStart, rangeEnd),
       },
-      select: { startAt: true, endAt: true },
+      select: { startAt: true, endAt: true, status: true },
     });
 
     const slotPrice = Math.round((field.pricePerHour * SLOT_MINUTES) / 60);
@@ -57,15 +58,18 @@ export class AvailabilityService {
           date,
           slots: buildDaySlots(date).map((slot) => {
             let status: SlotStatus = 'available';
+            const overlapping = bookings.filter(
+              (booking) =>
+                booking.startAt < slot.endAt && booking.endAt > slot.startAt,
+            );
             if (slot.startAt <= now) {
               status = 'past';
             } else if (
-              bookings.some(
-                (booking) =>
-                  booking.startAt < slot.endAt && booking.endAt > slot.startAt,
-              )
+              overlapping.some((booking) => booking.status !== BookingStatus.HOLD)
             ) {
               status = 'booked';
+            } else if (overlapping.length > 0) {
+              status = 'held';
             }
             return { ...slot, status, price: slotPrice };
           }),

@@ -1,8 +1,21 @@
 import { BookingStatus, Prisma } from '../generated/prisma/client';
 
-/** Điều kiện các đơn đang chiếm khung giờ của sân (dùng cho lịch trống, tìm kiếm, đặt sân) */
-export function occupyingBookingWhere(): Prisma.BookingWhereInput {
-  return { status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] } };
+/** Thời gian giữ chỗ tạm trước khi khách hoàn tất form đặt sân */
+export const HOLD_MINUTES = 5;
+
+/**
+ * Điều kiện các đơn đang chiếm khung giờ của sân (dùng cho lịch trống, tìm kiếm, đặt sân):
+ * đơn chờ duyệt / đã xác nhận, và đơn giữ chỗ chưa hết hạn.
+ */
+export function occupyingBookingWhere(
+  now = new Date(),
+): Prisma.BookingWhereInput {
+  return {
+    OR: [
+      { status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] } },
+      { status: BookingStatus.HOLD, holdExpiresAt: { gt: now } },
+    ],
+  };
 }
 
 /** Điều kiện đơn giao với khoảng [startAt, endAt) */

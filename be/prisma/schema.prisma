@@ -16,6 +16,7 @@ enum BookingStatus {
   PENDING
   CONFIRMED
   CANCELLED
+  HOLD // Giữ chỗ tạm, hết hạn sau holdExpiresAt
 }
 
 model User {
@@ -46,20 +47,22 @@ model SportField {
 }
 
 model Booking {
-  id           String        @id @default(uuid()) @db.Uuid
-  startAt      DateTime      @db.Timestamptz(3)
-  endAt        DateTime      @db.Timestamptz(3)
-  status       BookingStatus @default(PENDING)
-  userId       String        @db.Uuid
-  fieldId      String        @db.Uuid
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  field        SportField    @relation(fields: [fieldId], references: [id], onDelete: Restrict)
-  contactName  String?
-  contactPhone String?
-  note         String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id            String        @id @default(uuid()) @db.Uuid
+  startAt       DateTime      @db.Timestamptz(3)
+  endAt         DateTime      @db.Timestamptz(3)
+  status        BookingStatus @default(PENDING)
+  userId        String        @db.Uuid
+  fieldId       String        @db.Uuid
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  field         SportField    @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  contactName   String?
+  contactPhone  String?
+  note          String?
+  holdExpiresAt DateTime?     @db.Timestamptz(3)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@index([fieldId, startAt, endAt])
   @@index([userId, startAt])
+  @@index([status, holdExpiresAt])
 }
