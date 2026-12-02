@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BookingsService } from './bookings.service';
 import { BookingContactDto } from './dto/booking-contact.dto';
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { HoldBookingDto } from './dto/hold-booking.dto';
 
@@ -56,5 +58,14 @@ export class BookingsController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return this.bookings.releaseHold(user, id);
+  }
+
+  @Patch(':id/cancel')
+  cancel(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() input: CancelBookingDto,
+  ) {
+    return this.bookings.cancel(user, id, input);
   }
 }

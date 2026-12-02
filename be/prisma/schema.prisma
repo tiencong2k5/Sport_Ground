@@ -59,6 +59,8 @@ model Booking {
   contactPhone  String?
   note          String?
   holdExpiresAt DateTime?     @db.Timestamptz(3)
+  cancelReason  String?
+  cancelledAt   DateTime?     @db.Timestamptz(3)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 

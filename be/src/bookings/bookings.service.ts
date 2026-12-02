@@ -17,7 +17,9 @@ import {
   occupyingBookingWhere,
   overlapsWhere,
 } from './booking-occupancy';
+import { checkCancellable } from './booking-policy';
 import { BookingContactDto } from './dto/booking-contact.dto';
+import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { HoldBookingDto } from './dto/hold-booking.dto';
 
@@ -121,6 +123,48 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
   async releaseHold(user: AuthenticatedUser, holdId: string) {
     await this.prisma.booking.deleteMany({
       where: { id: holdId, userId: user.userId, status: BookingStatus.HOLD },
+    });
+  }
+
+  /** Khách hủy đơn theo quy định trong booking-policy */
+  async cancel(
+    user: AuthenticatedUser,
+    bookingId: string,
+    input: CancelBookingDto,
+  ) {
+    const booking = await this.prisma.booking.findFirst({
+      where: {
+        id: bookingId,
+        userId: user.userId,
+        status: { not: BookingStatus.HOLD },
+      },
+      select: { id: true, status: true, startAt: true },
+    });
+    if (!booking) {
+      throw new NotFoundException('Booking not found');
+    }
+    const check = checkCancellable(booking);
+    if (!check.allowed) {
+      throw new BadRequestException(check.reason);
+    }
+
+    // Điều kiện status trong where tránh hủy đè khi chủ sân vừa đổi trạng thái
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id: booking.id, status: booking.status },
+      data: {
+        status: BookingStatus.CANCELLED,
+        cancelReason: input.reason || null,
+        cancelledAt: new Date(),
+      },
+    });
+    if (count === 0) {
+      throw new ConflictException(
+        'The booking status has changed; please reload',
+      );
+    }
+    return this.prisma.booking.findUniqueOrThrow({
+      where: { id: booking.id },
+      include: { field: true },
     });
   }
 
