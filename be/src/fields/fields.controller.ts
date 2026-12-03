@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { ReviewsService } from '../reviews/reviews.service';
 import { AvailabilityService } from './availability.service';
 import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { SearchFieldsDto } from './dto/search-fields.dto';
@@ -9,6 +10,7 @@ export class FieldsController {
   constructor(
     private readonly fields: FieldsService,
     private readonly availability: AvailabilityService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   @Get()
@@ -27,8 +29,12 @@ export class FieldsController {
   }
 
   @Get(':id')
-  findById(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.fields.findById(id);
+  async findById(@Param('id', new ParseUUIDPipe()) id: string) {
+    const [field, rating] = await Promise.all([
+      this.fields.findById(id),
+      this.reviews.summaryForField(id),
+    ]);
+    return { ...field, rating };
   }
 
   @Get(':id/availability')

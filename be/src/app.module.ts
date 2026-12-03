@@ -6,6 +6,7 @@ import { BookingsModule } from './bookings/bookings.module';
 import { FieldsModule } from './fields/fields.module';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     FieldsModule,
     BookingsModule,
+    ReviewsModule,
     HealthModule,
   ],
 })

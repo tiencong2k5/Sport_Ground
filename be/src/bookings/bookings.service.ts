@@ -17,6 +17,7 @@ import {
   occupyingBookingWhere,
   overlapsWhere,
 } from './booking-occupancy';
+import { canReview } from '../reviews/review-policy';
 import { checkCancellable } from './booking-policy';
 import { BookingContactDto } from './dto/booking-contact.dto';
 import { BookingHistoryQueryDto } from './dto/booking-history-query.dto';
@@ -59,7 +60,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     const [items, total] = await Promise.all([
       this.prisma.booking.findMany({
         where,
-        include: { field: true },
+        include: { field: true, review: { select: { rating: true } } },
         // Sắp tới: gần nhất lên đầu; còn lại: mới nhất lên đầu
         orderBy: { startAt: query.scope === 'upcoming' ? 'asc' : 'desc' },
         skip: (page - 1) * limit,
@@ -77,6 +78,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
           ...booking,
           totalPrice: Math.round(booking.field.pricePerHour * hours),
           canCancel: check.allowed,
+          canReview: canReview(booking, now),
           cancelBlockedReason: check.reason ?? null,
         };
       }),

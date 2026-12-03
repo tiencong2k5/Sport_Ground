@@ -26,6 +26,7 @@ model User {
   passwordHash String
   role         UserRole  @default(USER)
   bookings     Booking[]
+  reviews      Review[]
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 }
@@ -39,6 +40,7 @@ model SportField {
   pricePerHour Int
   imageUrls    String[]  @default([])
   isActive     Boolean   @default(true)
+  reviews      Review[]
   bookings     Booking[]
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -61,10 +63,28 @@ model Booking {
   holdExpiresAt DateTime?     @db.Timestamptz(3)
   cancelReason  String?
   cancelledAt   DateTime?     @db.Timestamptz(3)
+  review        Review?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   @@index([fieldId, startAt, endAt])
   @@index([userId, startAt])
   @@index([status, holdExpiresAt])
+}
+
+// Đánh giá sân: mỗi đơn đã chơi xong được đánh giá một lần
+model Review {
+  id        String     @id @default(uuid()) @db.Uuid
+  bookingId String     @unique @db.Uuid
+  booking   Booking    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fieldId   String     @db.Uuid
+  field     SportField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String?
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@index([fieldId, createdAt])
 }
