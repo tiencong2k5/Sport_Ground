@@ -19,6 +19,7 @@ import {
 } from './booking-occupancy';
 import { checkCancellable } from './booking-policy';
 import { BookingContactDto } from './dto/booking-contact.dto';
+import { BookingHistoryQueryDto } from './dto/booking-history-query.dto';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { HoldBookingDto } from './dto/hold-booking.dto';
@@ -43,12 +44,46 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.cleanupTimer);
   }
 
-  findMine(user: AuthenticatedUser) {
-    return this.prisma.booking.findMany({
-      where: { userId: user.userId, status: { not: BookingStatus.HOLD } },
-      include: { field: true },
-      orderBy: { startAt: 'desc' },
-    });
+  /** Lịch sử đặt sân của khách, lọc theo sắp tới / đã qua và trạng thái */
+  async findMine(user: AuthenticatedUser, query: BookingHistoryQueryDto = {}) {
+    const now = new Date();
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const where: Prisma.BookingWhereInput = {
+      userId: user.userId,
+      status: query.status ?? { not: BookingStatus.HOLD },
+      ...(query.scope === 'upcoming' && { endAt: { gt: now } }),
+      ...(query.scope === 'past' && { endAt: { lte: now } }),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.booking.findMany({
+        where,
+        include: { field: true },
+        // Sắp tới: gần nhất lên đầu; còn lại: mới nhất lên đầu
+        orderBy: { startAt: query.scope === 'upcoming' ? 'asc' : 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.booking.count({ where }),
+    ]);
+
+    return {
+      items: items.map((booking) => {
+        const check = checkCancellable(booking, now);
+        const hours =
+          (booking.endAt.getTime() - booking.startAt.getTime()) / 3_600_000;
+        return {
+          ...booking,
+          totalPrice: Math.round(booking.field.pricePerHour * hours),
+          canCancel: check.allowed,
+          cancelBlockedReason: check.reason ?? null,
+        };
+      }),
+      total,
+      page,
+      limit,
+    };
   }
 
   /** Giữ chỗ tạm HOLD_MINUTES phút cho các khung giờ liên tiếp đã chọn */

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
@@ -15,6 +16,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { BookingsService } from './bookings.service';
 import { BookingContactDto } from './dto/booking-contact.dto';
+import { BookingHistoryQueryDto } from './dto/booking-history-query.dto';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { HoldBookingDto } from './dto/hold-booking.dto';
@@ -25,8 +27,11 @@ export class BookingsController {
   constructor(private readonly bookings: BookingsService) {}
 
   @Get()
-  findMine(@CurrentUser() user: AuthenticatedUser) {
-    return this.bookings.findMine(user);
+  findMine(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: BookingHistoryQueryDto,
+  ) {
+    return this.bookings.findMine(user, query);
   }
 
   @Post()
