@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { FieldDetailPage } from './features/fields/FieldDetailPage'
 import { FieldSearch } from './features/fields/FieldSearch'
 import { getHealth } from './lib/health.api'
+import { matchPath, useHashPath } from './lib/router'
 import './App.css'
 
 type ApiStatus = 'checking' | 'online' | 'offline'
@@ -26,42 +28,9 @@ const modules = [
   },
 ]
 
-function App() {
-  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
-
-  useEffect(() => {
-    let active = true
-    getHealth()
-      .then(() => {
-        if (active) setApiStatus('online')
-      })
-      .catch(() => {
-        if (active) setApiStatus('offline')
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const statusLabel = {
-    checking: 'Đang kiểm tra API',
-    online: 'API đang hoạt động',
-    offline: 'Chưa kết nối API',
-  }[apiStatus]
-
+function HomePage() {
   return (
-    <main className="page-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="Sport Ground trang chủ">
-          <span className="brand-mark">S</span>
-          <span>sport<span className="brand-light">ground</span></span>
-        </a>
-        <span className={`api-status api-status--${apiStatus}`}>
-          <span className="status-dot" />
-          {statusLabel}
-        </span>
-      </header>
-
+    <>
       <section className="hero">
         <div className="hero-copy">
           <p className="eyebrow">NỀN TẢNG ĐẶT SÂN THỂ THAO</p>
@@ -118,6 +87,49 @@ function App() {
           ))}
         </div>
       </section>
+    </>
+  )
+}
+
+function App() {
+  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
+  const path = useHashPath()
+  const fieldRoute = matchPath('/fields/:id', path)
+
+  useEffect(() => {
+    let active = true
+    getHealth()
+      .then(() => {
+        if (active) setApiStatus('online')
+      })
+      .catch(() => {
+        if (active) setApiStatus('offline')
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const statusLabel = {
+    checking: 'Đang kiểm tra API',
+    online: 'API đang hoạt động',
+    offline: 'Chưa kết nối API',
+  }[apiStatus]
+
+  return (
+    <main className="page-shell">
+      <header className="topbar">
+        <a className="brand" href="#/" aria-label="Sport Ground trang chủ">
+          <span className="brand-mark">S</span>
+          <span>sport<span className="brand-light">ground</span></span>
+        </a>
+        <span className={`api-status api-status--${apiStatus}`}>
+          <span className="status-dot" />
+          {statusLabel}
+        </span>
+      </header>
+
+      {fieldRoute ? <FieldDetailPage fieldId={fieldRoute.id} /> : <HomePage />}
 
       <footer className="footer">
         <span>Sport Ground <span aria-hidden="true">·</span> Khung dự án nhóm</span>

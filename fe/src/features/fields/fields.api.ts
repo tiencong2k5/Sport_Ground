@@ -7,7 +7,12 @@ export interface SportField {
   location: string
   description: string | null
   pricePerHour: number
+  imageUrls: string[]
   isActive: boolean
+}
+
+export interface FieldDetail extends SportField {
+  rating: { average: number | null; count: number }
 }
 
 export interface FieldSearchParams {
@@ -27,17 +32,41 @@ export interface FieldFilterOptions {
   areas: string[]
 }
 
+export type SlotStatus = 'available' | 'held' | 'booked' | 'past'
+
+export interface AvailabilitySlot {
+  startTime: string
+  endTime: string
+  startAt: string
+  endAt: string
+  status: SlotStatus
+  price: number
+}
+
+export interface Availability {
+  fieldId: string
+  from: string
+  days: number
+  openTime: string
+  closeTime: string
+  slotMinutes: number
+  grid: { date: string; slots: AvailabilitySlot[] }[]
+}
+
+function toQuery(params: object) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  }
+  return query.size > 0 ? `?${query.toString()}` : ''
+}
+
 export function getFields() {
   return apiRequest<SportField[]>('/fields')
 }
 
 export function searchFields(params: FieldSearchParams) {
-  const query = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') query.set(key, String(value))
-  }
-  const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  return apiRequest<SportField[]>(`/fields/search${suffix}`)
+  return apiRequest<SportField[]>(`/fields/search${toQuery(params)}`)
 }
 
 export function getFieldFilterOptions() {
@@ -45,5 +74,11 @@ export function getFieldFilterOptions() {
 }
 
 export function getField(id: string) {
-  return apiRequest<SportField>(`/fields/${encodeURIComponent(id)}`)
+  return apiRequest<FieldDetail>(`/fields/${encodeURIComponent(id)}`)
+}
+
+export function getAvailability(id: string, from?: string, days = 7) {
+  return apiRequest<Availability>(
+    `/fields/${encodeURIComponent(id)}/availability${toQuery({ from, days })}`,
+  )
 }

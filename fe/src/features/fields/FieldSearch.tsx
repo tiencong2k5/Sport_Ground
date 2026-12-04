@@ -6,6 +6,7 @@ import {
   type FieldSearchParams,
   type SportField,
 } from './fields.api'
+import { formatPrice, todayInVietnam } from '../../lib/format'
 import './FieldSearch.css'
 
 interface SearchForm {
@@ -33,19 +34,6 @@ const TIME_OPTIONS = Array.from({ length: 38 }, (_, index) => {
   const minute = String(minutes % 60).padStart(2, '0')
   return `${hour}:${minute}`
 })
-
-const priceFormatter = new Intl.NumberFormat('vi-VN', {
-  style: 'currency',
-  currency: 'VND',
-  maximumFractionDigits: 0,
-})
-
-function todayInVietnam() {
-  // en-CA cho định dạng YYYY-MM-DD
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(new Date())
-}
 
 function validate(form: SearchForm): string | null {
   const hasTimeFilter = Boolean(form.date || form.startTime || form.endTime)
@@ -95,7 +83,8 @@ export function FieldSearch() {
     areas: [],
   })
   const [fields, setFields] = useState<SportField[]>([])
-  const [appliedTimeFilter, setAppliedTimeFilter] = useState(false)
+  const [appliedDate, setAppliedDate] = useState('')
+  const appliedTimeFilter = Boolean(appliedDate)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -107,7 +96,7 @@ export function FieldSearch() {
     setError(null)
     try {
       setFields(await searchFields(toParams(next)))
-      setAppliedTimeFilter(Boolean(next.date))
+      setAppliedDate(next.date)
     } catch (err) {
       setFields([])
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách sân.')
@@ -291,18 +280,22 @@ export function FieldSearch() {
             </div>
             <div className="result-grid">
               {items.map((field) => (
-                <article className="result-card" key={field.id}>
+                <a
+                  className="result-card"
+                  key={field.id}
+                  href={`#/fields/${field.id}${appliedDate ? `?date=${appliedDate}` : ''}`}
+                >
                   <span className="result-sport">{field.sportType}</span>
                   <h4>{field.name}</h4>
                   {field.description && <p>{field.description}</p>}
                   <div className="result-footer">
-                    <strong>{priceFormatter.format(field.pricePerHour)}</strong>
+                    <strong>{formatPrice(field.pricePerHour)}</strong>
                     <span>/ giờ</span>
                     {appliedTimeFilter && (
                       <span className="result-badge">Còn trống</span>
                     )}
                   </div>
-                </article>
+                </a>
               ))}
             </div>
           </div>
