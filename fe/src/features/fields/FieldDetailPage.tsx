@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
 import { formatPrice } from '../../lib/format'
+import { AvailabilityGrid } from './AvailabilityGrid'
 import { getField, type FieldDetail } from './fields.api'
+import { selectionRange, type SlotSelection } from './slot-selection'
 import './FieldDetailPage.css'
 
 interface FieldDetailPageProps {
   fieldId: string
+  initialDate?: string
 }
 
-export function FieldDetailPage({ fieldId }: FieldDetailPageProps) {
+export function FieldDetailPage({ fieldId, initialDate }: FieldDetailPageProps) {
+  const [selection, setSelection] = useState<SlotSelection | null>(null)
   const [field, setField] = useState<FieldDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activeImage, setActiveImage] = useState(0)
@@ -105,6 +109,30 @@ export function FieldDetailPage({ fieldId }: FieldDetailPageProps) {
 
           {field.description && <p className="detail-description">{field.description}</p>}
         </div>
+      </div>
+
+      <div className="detail-schedule">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">LỊCH TRỐNG</p>
+            <h2>Chọn khung giờ</h2>
+          </div>
+          <span className="module-count">CHỌN 1–4 KHUNG LIÊN TIẾP</span>
+        </div>
+        <AvailabilityGrid
+          fieldId={field.id}
+          initialDate={initialDate}
+          selection={selection}
+          onSelectionChange={setSelection}
+        />
+        {selection && (
+          <div className="selection-summary">
+            <span>
+              {selection.date} · {selectionRange(selection).startTime}–{selectionRange(selection).endTime}
+            </span>
+            <strong>{formatPrice(selectionRange(selection).price)}</strong>
+          </div>
+        )}
       </div>
     </section>
   )

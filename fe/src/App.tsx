@@ -95,6 +95,7 @@ function App() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
   const path = useHashPath()
   const fieldRoute = matchPath('/fields/:id', path)
+  const routeQuery = new URLSearchParams(path.split('?')[1] ?? '')
 
   useEffect(() => {
     let active = true
@@ -129,7 +130,13 @@ function App() {
         </span>
       </header>
 
-      {fieldRoute ? <FieldDetailPage fieldId={fieldRoute.id} /> : <HomePage />}
+      {fieldRoute ? (
+        <FieldDetailPage
+          key={fieldRoute.id}
+          fieldId={fieldRoute.id}
+          initialDate={routeQuery.get('date') ?? undefined}
+        />
+      ) : <HomePage />}
 
       <footer className="footer">
         <span>Sport Ground <span aria-hidden="true">·</span> Khung dự án nhóm</span>
