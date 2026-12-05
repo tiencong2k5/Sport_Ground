@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { formatPrice } from '../../lib/format'
+import { formatDate, formatPrice, formatTime } from '../../lib/format'
+import { BookingPanel } from '../bookings/BookingPanel'
+import type { Booking } from '../bookings/bookings.api'
 import { AvailabilityGrid } from './AvailabilityGrid'
 import { getField, type FieldDetail } from './fields.api'
-import { selectionRange, type SlotSelection } from './slot-selection'
+import type { SlotSelection } from './slot-selection'
 import './FieldDetailPage.css'
 
 interface FieldDetailPageProps {
@@ -12,6 +14,8 @@ interface FieldDetailPageProps {
 
 export function FieldDetailPage({ fieldId, initialDate }: FieldDetailPageProps) {
   const [selection, setSelection] = useState<SlotSelection | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [lastBooking, setLastBooking] = useState<Booking | null>(null)
   const [field, setField] = useState<FieldDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activeImage, setActiveImage] = useState(0)
@@ -123,15 +127,30 @@ export function FieldDetailPage({ fieldId, initialDate }: FieldDetailPageProps) 
           fieldId={field.id}
           initialDate={initialDate}
           selection={selection}
-          onSelectionChange={setSelection}
+          onSelectionChange={(next) => {
+            setSelection(next)
+            if (next) setLastBooking(null)
+          }}
+          refreshKey={refreshKey}
         />
         {selection && (
-          <div className="selection-summary">
-            <span>
-              {selection.date} · {selectionRange(selection).startTime}–{selectionRange(selection).endTime}
-            </span>
-            <strong>{formatPrice(selectionRange(selection).price)}</strong>
-          </div>
+          <BookingPanel
+            key={selection.slots.map((slot) => slot.startAt).join('|')}
+            field={field}
+            selection={selection}
+            onScheduleChanged={() => setRefreshKey((key) => key + 1)}
+            onBooked={(booking) => {
+              setLastBooking(booking)
+              setSelection(null)
+              setRefreshKey((key) => key + 1)
+            }}
+          />
+        )}
+        {!selection && lastBooking && (
+          <p className="booking-success" role="status">
+            Đã gửi đơn đặt sân {formatTime(lastBooking.startAt)}–{formatTime(lastBooking.endAt)}{' '}
+            {formatDate(lastBooking.startAt)}. Đơn đang chờ chủ sân xác nhận.
+          </p>
         )}
       </div>
     </section>

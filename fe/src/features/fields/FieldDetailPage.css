@@ -119,21 +119,3 @@
   padding-top: 28px;
   border-top: 1px solid #e5e9e2;
 }
-
-.selection-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: #eef5ef;
-  color: #244432;
-  font-size: 13px;
-}
-
-.selection-summary strong {
-  color: #1b7347;
-  font-size: 16px;
-}
