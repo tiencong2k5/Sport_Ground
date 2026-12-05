@@ -371,3 +371,41 @@ h2 {
     flex-direction: column;
   }
 }
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.topbar-nav-link {
+  color: #368258;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.topbar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #244432;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.topbar-user button {
+  padding: 4px 8px;
+  border: 1px solid #dfe6dc;
+  border-radius: 6px;
+  background: transparent;
+  color: #6b7b70;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .topbar-right .api-status {
+    display: none;
+  }
+}

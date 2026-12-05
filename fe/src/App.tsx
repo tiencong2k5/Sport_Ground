@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { logout, useCurrentUser } from './features/auth/auth.api'
 import { FieldDetailPage } from './features/fields/FieldDetailPage'
 import { FieldSearch } from './features/fields/FieldSearch'
 import { getHealth } from './lib/health.api'
@@ -94,6 +95,7 @@ function HomePage() {
 function App() {
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
   const path = useHashPath()
+  const user = useCurrentUser()
   const fieldRoute = matchPath('/fields/:id', path)
   const routeQuery = new URLSearchParams(path.split('?')[1] ?? '')
 
@@ -124,10 +126,20 @@ function App() {
           <span className="brand-mark">S</span>
           <span>sport<span className="brand-light">ground</span></span>
         </a>
-        <span className={`api-status api-status--${apiStatus}`}>
-          <span className="status-dot" />
-          {statusLabel}
-        </span>
+        <div className="topbar-right">
+          <span className={`api-status api-status--${apiStatus}`}>
+            <span className="status-dot" />
+            {statusLabel}
+          </span>
+          {user && (
+            <span className="topbar-user">
+              {user.name}
+              <button type="button" onClick={logout}>
+                Đăng xuất
+              </button>
+            </span>
+          )}
+        </div>
       </header>
 
       {fieldRoute ? (
