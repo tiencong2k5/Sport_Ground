@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { logout, useCurrentUser } from './features/auth/auth.api'
+import { BookingHistoryPage } from './features/bookings/BookingHistoryPage'
 import { FieldDetailPage } from './features/fields/FieldDetailPage'
 import { FieldSearch } from './features/fields/FieldSearch'
 import { getHealth } from './lib/health.api'
@@ -131,6 +132,9 @@ function App() {
             <span className="status-dot" />
             {statusLabel}
           </span>
+          <a className="topbar-nav-link" href="#/bookings">
+            Lịch sử đặt sân
+          </a>
           {user && (
             <span className="topbar-user">
               {user.name}
@@ -148,7 +152,11 @@ function App() {
           fieldId={fieldRoute.id}
           initialDate={routeQuery.get('date') ?? undefined}
         />
-      ) : <HomePage />}
+      ) : matchPath('/bookings', path) ? (
+        <BookingHistoryPage />
+      ) : (
+        <HomePage />
+      )}
 
       <footer className="footer">
         <span>Sport Ground <span aria-hidden="true">·</span> Khung dự án nhóm</span>
