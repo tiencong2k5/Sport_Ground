@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatDate, formatPrice, formatTime } from '../../lib/format'
 import { BookingPanel } from '../bookings/BookingPanel'
 import type { Booking } from '../bookings/bookings.api'
+import { FieldReviews } from '../reviews/FieldReviews'
 import { AvailabilityGrid } from './AvailabilityGrid'
 import { getField, type FieldDetail } from './fields.api'
 import type { SlotSelection } from './slot-selection'
@@ -153,6 +154,8 @@ export function FieldDetailPage({ fieldId, initialDate }: FieldDetailPageProps) 
           </p>
         )}
       </div>
+
+      <FieldReviews fieldId={field.id} />
     </section>
   )
 }

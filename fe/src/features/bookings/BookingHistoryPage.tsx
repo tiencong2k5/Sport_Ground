@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatDate, formatPrice, formatTime } from '../../lib/format'
 import { AuthPanel } from '../auth/AuthPanel'
 import { useCurrentUser } from '../auth/auth.api'
+import { ReviewForm } from '../reviews/ReviewForm'
 import {
   cancelBooking,
   getMyBookings,
@@ -35,6 +36,7 @@ export function BookingHistoryPage() {
   const [error, setError] = useState<string | null>(null)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [cancelReason, setCancelReason] = useState('')
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), [])
@@ -158,12 +160,40 @@ export function BookingHistoryPage() {
                   Hủy đặt
                 </button>
               )}
+              {booking.review && (
+                <span
+                  className="review-stars"
+                  aria-label={`Đã đánh giá ${booking.review.rating} sao`}
+                >
+                  {'★'.repeat(booking.review.rating)}
+                </span>
+              )}
+              {booking.canReview && reviewingId !== booking.id && (
+                <button
+                  type="button"
+                  className="reset-button"
+                  onClick={() => setReviewingId(booking.id)}
+                >
+                  Đánh giá sân
+                </button>
+              )}
               {!booking.canCancel &&
                 booking.cancelBlockedReason &&
                 (booking.status === 'PENDING' || booking.status === 'CONFIRMED') && (
                   <small className="history-meta">Đã quá hạn hủy</small>
                 )}
             </div>
+
+            {reviewingId === booking.id && (
+              <ReviewForm
+                bookingId={booking.id}
+                onCancel={() => setReviewingId(null)}
+                onSubmitted={() => {
+                  setReviewingId(null)
+                  reload()
+                }}
+              />
+            )}
 
             {cancellingId === booking.id && (
               <div className="cancel-box">
