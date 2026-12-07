@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { BookingStatus, Prisma } from '../../generated/prisma/client';
+import { occupyingBookingWhere } from '../../bookings/booking-occupancy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calculatePrice } from '../pricing/price-calculator';
 import {
@@ -11,10 +12,7 @@ import {
   vnDateMinuteToInstant,
 } from '../common/vn-time';
 
-/** Các trạng thái đơn đang chiếm chỗ trên lịch. */
-export const ACTIVE_BOOKING_STATUSES = [BookingStatus.PENDING, BookingStatus.CONFIRMED];
-
-export type SlotStatus = 'available' | 'pending' | 'booked' | 'blocked' | 'past';
+export type SlotStatus = 'available' | 'held' | 'pending' | 'booked' | 'blocked' | 'past';
 
 export interface Slot {
   startAt: string;
@@ -81,7 +79,7 @@ export class AvailabilityService {
       this.prisma.booking.findMany({
         where: {
           fieldId,
-          status: { in: ACTIVE_BOOKING_STATUSES },
+          ...occupyingBookingWhere(),
           startAt: { lt: rangeEnd },
           endAt: { gt: rangeStart },
         },
@@ -115,7 +113,11 @@ export class AvailabilityService {
 
         let status: SlotStatus = 'available';
         if (block) status = 'blocked';
-        else if (booking) status = booking.status === BookingStatus.CONFIRMED ? 'booked' : 'pending';
+        else if (booking) {
+          status = booking.status === BookingStatus.HOLD
+            ? 'held'
+            : booking.status === BookingStatus.CONFIRMED ? 'booked' : 'pending';
+        }
         else if (startAt < now) status = 'past';
 
         slots.push({

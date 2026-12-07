@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { BookingStatus } from '../../generated/prisma/client';
+import { occupyingBookingWhere } from '../../bookings/booking-occupancy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OwnershipService } from '../common/ownership.service';
 import { VenuesService } from '../venues/venues.service';
@@ -62,7 +62,7 @@ export class OwnerFieldsService {
     const upcoming = await this.prisma.booking.count({
       where: {
         fieldId,
-        status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+        ...occupyingBookingWhere(),
         endAt: { gt: new Date() },
       },
     });

@@ -18,6 +18,7 @@ enum BookingStatus {
   CONFIRMED
   REJECTED // Mục 2: chủ sân từ chối
   CANCELLED
+  HOLD // Giữ chỗ tạm, hết hạn sau holdExpiresAt
 }
 
 // ---------- Mục 2: Chủ sở hữu & Quản lý sân ----------
@@ -42,6 +43,7 @@ model User {
   bookings     Booking[]
   ownerProfile OwnerProfile?
   venues       Venue[]
+  reviews      Review[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 }
@@ -53,12 +55,14 @@ model SportField {
   location     String
   description  String?
   pricePerHour Int
+  imageUrls    String[]     @default([])
   isActive     Boolean      @default(true)
   // Mục 2: sân con thuộc một cụm sân
   venueId      String?      @db.Uuid
   venue        Venue?       @relation(fields: [venueId], references: [id], onDelete: Cascade)
   priceRules   PriceRule[]
   blocks       FieldBlock[]
+  reviews      Review[]
   bookings     Booking[]
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
@@ -68,23 +72,48 @@ model SportField {
 }
 
 model Booking {
-  id           String        @id @default(uuid()) @db.Uuid
-  startAt      DateTime      @db.Timestamptz(3)
-  endAt        DateTime      @db.Timestamptz(3)
-  status       BookingStatus @default(PENDING)
-  userId       String        @db.Uuid
-  fieldId      String        @db.Uuid
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  field        SportField    @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  id            String        @id @default(uuid()) @db.Uuid
+  startAt       DateTime      @db.Timestamptz(3)
+  endAt         DateTime      @db.Timestamptz(3)
+  status        BookingStatus @default(PENDING)
+  userId        String        @db.Uuid
+  fieldId       String        @db.Uuid
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  field         SportField    @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  contactName   String?
+  contactPhone  String?
+  note          String?
+  holdExpiresAt DateTime?     @db.Timestamptz(3)
+  cancelReason  String?
+  cancelledAt   DateTime?     @db.Timestamptz(3)
+  review        Review?
   // Mục 2: giá chốt tại thời điểm đặt/xác nhận và kết quả xử lý của chủ sân
-  totalPrice   Int?
-  rejectReason String?
-  decidedAt    DateTime?     @db.Timestamptz(3)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  totalPrice    Int?
+  rejectReason  String?
+  decidedAt     DateTime?     @db.Timestamptz(3)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@index([fieldId, startAt, endAt])
   @@index([userId, startAt])
+  @@index([status, holdExpiresAt])
+}
+
+// Đánh giá sân: mỗi đơn đã chơi xong được đánh giá một lần
+model Review {
+  id        String     @id @default(uuid()) @db.Uuid
+  bookingId String     @unique @db.Uuid
+  booking   Booking    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fieldId   String     @db.Uuid
+  field     SportField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String?
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@index([fieldId, createdAt])
 }
 
 model OwnerProfile {

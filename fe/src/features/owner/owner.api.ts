@@ -4,8 +4,8 @@ import { apiRequest } from '../../lib/api'
 
 export type OwnerStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type DayType = 'WEEKDAY' | 'WEEKEND'
-export type OwnerBookingStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
-export type SlotStatus = 'available' | 'pending' | 'booked' | 'blocked' | 'past'
+export type OwnerBookingStatus = 'HOLD' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
+export type SlotStatus = 'available' | 'held' | 'pending' | 'booked' | 'blocked' | 'past'
 
 export interface OwnerProfile {
   businessName: string

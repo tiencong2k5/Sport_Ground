@@ -618,6 +618,7 @@
   content: '';
 }
 
+.owner-badge--hold,
 .owner-badge--pending {
   background: var(--owner-amber-soft);
   color: #a15c00;
@@ -1198,6 +1199,7 @@
   color: var(--owner-green-strong);
 }
 
+.owner-slot--held,
 .owner-slot--pending {
   border-color: #f8d89a;
   background: var(--owner-amber-soft);

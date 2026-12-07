@@ -21,6 +21,14 @@ const SAMPLE_FIELDS = [
   { name: 'Bóng rổ Thủ Đức - Sân 1', sportType: 'Bóng rổ', location: 'Thủ Đức, TP. Hồ Chí Minh', pricePerHour: 200000 },
 ];
 
+// Ảnh minh họa ổn định theo tên sân (picsum.photos)
+function sampleImages(name: string) {
+  const seed = encodeURIComponent(name.toLowerCase().replace(/\s+/g, '-'));
+  return [1, 2, 3].map(
+    (index) => `https://picsum.photos/seed/${seed}-${index}/800/500`,
+  );
+}
+
 async function main() {
   try {
     process.loadEnvFile('.env');
@@ -40,8 +48,15 @@ async function main() {
         where: { name: field.name, location: field.location },
         select: { id: true },
       });
-      if (existing) continue;
-      await prisma.sportField.create({ data: field });
+      const data = { ...field, imageUrls: sampleImages(field.name) };
+      if (existing) {
+        await prisma.sportField.update({
+          where: { id: existing.id },
+          data: { imageUrls: data.imageUrls },
+        });
+        continue;
+      }
+      await prisma.sportField.create({ data });
       created += 1;
     }
     console.log(`Seeded ${created} sport field(s).`);

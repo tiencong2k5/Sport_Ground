@@ -39,13 +39,17 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null)
-    const message =
-      typeof payload === 'object' &&
-      payload !== null &&
-      'message' in payload &&
-      typeof payload.message === 'string'
+    const raw =
+      typeof payload === 'object' && payload !== null && 'message' in payload
         ? payload.message
-        : `API request failed (${response.status})`
+        : null
+    // ValidationPipe của NestJS trả message dạng mảng
+    const message =
+      typeof raw === 'string'
+        ? raw
+        : Array.isArray(raw) && raw.length > 0
+          ? raw.join('; ')
+          : `API request failed (${response.status})`
     throw new ApiError(message, response.status)
   }
 

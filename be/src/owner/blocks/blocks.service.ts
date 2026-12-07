@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { BookingStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ACTIVE_BOOKING_STATUSES } from '../availability/availability.service';
+import { occupyingBookingWhere } from '../../bookings/booking-occupancy';
 import { OwnershipService } from '../common/ownership.service';
 import { DateRangeQueryDto } from '../common/query-date.dto';
 import { addDays, vnDateMinuteToInstant } from '../common/vn-time';
@@ -50,7 +50,7 @@ export class BlocksService {
           const conflicts = await tx.booking.findMany({
             where: {
               fieldId,
-              status: { in: ACTIVE_BOOKING_STATUSES },
+              ...occupyingBookingWhere(),
               startAt: { lt: endAt },
               endAt: { gt: startAt },
             },

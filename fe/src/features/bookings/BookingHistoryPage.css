@@ -1,0 +1,156 @@
+.booking-history {
+  padding: 28px 0 52px;
+}
+
+.history-title {
+  margin-bottom: 18px;
+  font-size: clamp(26px, 3.4vw, 34px);
+  letter-spacing: -1px;
+}
+
+.history-auth {
+  max-width: 420px;
+}
+
+.history-filters {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.history-filters .auth-tabs {
+  min-width: 300px;
+}
+
+.history-filters .search-field {
+  width: 200px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e5e9e2;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.history-main h3 {
+  margin: 8px 0 4px;
+  font-size: 15px;
+}
+
+.history-main h3 a {
+  color: #1c3e2d;
+  text-decoration: none;
+}
+
+.history-main p {
+  margin: 0 0 3px;
+  color: #3f5146;
+  font-size: 13px;
+}
+
+.history-meta {
+  color: #89948c !important;
+  font-size: 12px !important;
+}
+
+.history-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.history-side strong {
+  color: #1b7347;
+  font-size: 15px;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.status-badge--pending {
+  background: #fbf1dc;
+  color: #8a6115;
+}
+
+.status-badge--confirmed {
+  background: #e3f3e8;
+  color: #2d7a4c;
+}
+
+.status-badge--cancelled {
+  background: #f1f3f0;
+  color: #7b867f;
+}
+
+.status-badge--rejected {
+  background: #fbe9e7;
+  color: #a0352a;
+}
+
+.cancel-box {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #e0e6dd;
+}
+
+.search-button.danger {
+  background: #b9472f;
+}
+
+.search-button.danger:hover {
+  background: #9c3a25;
+}
+
+.history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: #5f6e64;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .history-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .history-filters .auth-tabs,
+  .history-filters .search-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .history-card {
+    grid-template-columns: 1fr;
+  }
+
+  .history-side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

@@ -217,7 +217,7 @@ export function SchedulePage() {
 function Legend() {
   return (
     <div className="owner-legend">
-      {(['available', 'pending', 'booked', 'blocked', 'past'] as const).map((status) => (
+      {(['available', 'held', 'pending', 'booked', 'blocked', 'past'] as const).map((status) => (
         <span key={status}>
           <i className={`owner-slot owner-slot--${status}`} /> {SLOT_STATUS_LABEL[status]}
         </span>
