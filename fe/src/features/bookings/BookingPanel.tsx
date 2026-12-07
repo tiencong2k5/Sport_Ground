@@ -97,6 +97,8 @@ export function BookingPanel({ field, selection, onScheduleChanged, onBooked }: 
       })
       holdRef.current = result
       setHold(result)
+      // Cập nhật mốc thời gian để đồng hồ bắt đầu đúng từ 5:00
+      setNow(() => Date.now())
       if (!form.contactName && user) updateForm('contactName', user.name)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không giữ được chỗ.')
