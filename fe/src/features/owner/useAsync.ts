@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage } from './owner.format'
+import { getStoredAuthUser } from '../auth/auth.api'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
 
 interface AsyncState<T> {
   key: string
@@ -14,14 +16,24 @@ interface AsyncState<T> {
  */
 export function useAsync<T>(key: string | null, load: () => Promise<T>) {
   const [version, setVersion] = useState(0)
-  const [state, setState] = useState<AsyncState<T>>({ key: '' })
+  const ownerId = getStoredAuthUser()?.id ?? 'owner'
+  const cacheKey = key === null ? null : `sport-ground:owner:${ownerId}:${key}`
+  const [state, setState] = useState<AsyncState<T>>(() => {
+    if (key === null || cacheKey === null) return { key: '' }
+    const data = readDataCache<T>(cacheKey)
+    return data === undefined ? { key: '' } : { key: `${key}#0`, data }
+  })
   const requestKey = key === null ? null : `${key}#${version}`
 
   useEffect(() => {
     if (requestKey === null) return
     let active = true
     load()
-      .then((data) => active && setState({ key: requestKey, data }))
+      .then((data) => {
+        if (!active) return
+        if (cacheKey) writeDataCache(cacheKey, data)
+        setState({ key: requestKey, data })
+      })
       .catch((error: unknown) => active && setState({ key: requestKey, error: errorMessage(error) }))
     return () => {
       active = false
@@ -32,11 +44,13 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>) {
 
   const reload = useCallback(() => setVersion((value) => value + 1), [])
   const isCurrent = state.key === requestKey
+  const sameKey = key !== null && state.key.split('#')[0] === key
+  const cachedData = cacheKey ? readDataCache<T>(cacheKey) : undefined
   return {
     // Giữ dữ liệu cũ trong lúc tải lại để giao diện không bị nháy.
-    data: state.data,
+    data: isCurrent || sameKey ? state.data : cachedData,
     error: isCurrent ? state.error : undefined,
-    loading: requestKey !== null && !isCurrent,
+    loading: requestKey !== null && !(isCurrent || cachedData !== undefined),
     reload,
   }
 }

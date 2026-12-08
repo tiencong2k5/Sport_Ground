@@ -13,6 +13,7 @@ import { AdminModule } from './admin/admin.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ComplaintsModule } from './complaints/complaints.module';
+import { RealtimeDemoModule } from './realtime-demo/realtime-demo.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { ComplaintsModule } from './complaints/complaints.module';
         FRONTEND_ORIGIN: Joi.string().uri().default('http://localhost:5173'),
         DATABASE_URL: Joi.string().required(),
         DATABASE_URL_UNPOOLED: Joi.string().optional(),
+        NEON_REALTIME_SECRET: Joi.string().allow('').optional(),
         JWT_SECRET: Joi.string().min(32).required(),
         JWT_EXPIRES_IN: Joi.string().default('1h'),
         JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
@@ -52,6 +54,7 @@ import { ComplaintsModule } from './complaints/complaints.module';
     ReviewsModule,
     NotificationsModule,
     ComplaintsModule,
+    RealtimeDemoModule,
   ],
 })
 export class AppModule {}

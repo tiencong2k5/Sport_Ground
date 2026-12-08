@@ -33,6 +33,7 @@ export function DashboardPage() {
             value={`${overview.data.activeVenues} / ${overview.data.activeFields}`}
             hint={<a href="#/venues">Quản lý →</a>}
           />
+          <StatTile label="Sân đang bảo trì" value={overview.data.maintenanceFields} hint={<a href="#/schedule">Xem lịch sân →</a>} />
         </div>
       ) : (
         !overview.error && <Loading />

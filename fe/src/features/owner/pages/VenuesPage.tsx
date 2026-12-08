@@ -31,8 +31,9 @@ export function VenuesPage() {
           <VenueForm
             submitLabel="Tạo cụm sân"
             onCancel={() => setCreating(false)}
-            onSubmit={async (input) => {
-              const venue = await createVenue(input)
+            onSubmit={async (input, image) => {
+              if (!image) throw new Error('Cần tải ảnh cơ sở lên')
+              const venue = await createVenue(input, image)
               navigate(`/venues/${venue.id}`)
             }}
           />

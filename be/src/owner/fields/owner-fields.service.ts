@@ -63,8 +63,9 @@ export class OwnerFieldsService {
 
     const uploadedImage = await this.cloudinary.uploadFieldImage(image);
 
+    let fieldId: string;
     try {
-      const fieldId = await this.prisma.$transaction(async (transaction) => {
+      fieldId = await this.prisma.$transaction(async (transaction) => {
         const field = await transaction.sportField.create({
           data: {
             complexId: venueId,
@@ -103,11 +104,11 @@ export class OwnerFieldsService {
         });
         return field.id;
       });
-      return this.findOne(ownerId, fieldId);
     } catch (error) {
       await this.cloudinary.deleteImage(uploadedImage.publicId).catch(() => undefined);
       throw error;
     }
+    return this.findOne(ownerId, fieldId);
   }
 
   async update(ownerId: string, fieldId: string, input: UpdateOwnerFieldDto) {

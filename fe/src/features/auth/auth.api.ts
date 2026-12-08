@@ -112,3 +112,7 @@ function subscribeToSession(onChange: () => void) {
 export function useCurrentUser() {
   return useSyncExternalStore(subscribeToSession, readCurrentUser, () => null)
 }
+
+export function getStoredAuthUser() {
+  return readCurrentUser()
+}

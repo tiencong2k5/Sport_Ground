@@ -8,6 +8,7 @@ import {
   getVenue,
   getVenueSchedule,
   getVenues,
+  createBlock,
   type Slot,
 } from '../owner.api'
 import {
@@ -40,7 +41,8 @@ export function SchedulePage() {
   const [mode, setMode] = useState<'day' | 'week'>(initial.get('field') ? 'week' : 'day')
   const [fieldChoice, setFieldChoice] = useState(initial.get('field') ?? '')
   const [date, setDate] = useState(todayVn())
-  const [selected, setSelected] = useState<{ slot: Slot; fieldName: string } | null>(null)
+  const [selected, setSelected] = useState<{ slot: Slot; fieldName: string; fieldId: string } | null>(null)
+  const [blockReason, setBlockReason] = useState('Bảo trì')
   const [message, setMessage] = useState('')
 
   const venueId = venueChoice || venues.data?.[0]?.id || ''
@@ -183,7 +185,7 @@ export function SchedulePage() {
                         <button
                           className={`owner-slot owner-slot--${slot.status}`}
                           title={`${slot.label} · ${SLOT_STATUS_LABEL[slot.status]} · ${formatMoney(slot.price)}`}
-                          onClick={() => setSelected({ slot, fieldName: row.label })}
+                          onClick={() => setSelected({ slot, fieldName: row.label, fieldId: row.key })}
                         >
                           {slot.status === 'available' || slot.status === 'past'
                             ? slot.price === null ? '—' : formatMoneyShort(slot.price)
@@ -222,7 +224,7 @@ export function SchedulePage() {
                         <button
                           className={`owner-slot owner-slot--${slot.status}`}
                           title={`${slot.label} · ${SLOT_STATUS_LABEL[slot.status]} · ${formatMoney(slot.price)}`}
-                          onClick={() => setSelected({ slot, fieldName: row.fieldName })}
+                          onClick={() => setSelected({ slot, fieldName: row.fieldName, fieldId })}
                         >
                           {slot.status === 'available' || slot.status === 'past'
                             ? slot.price === null ? '—' : formatMoneyShort(slot.price)
@@ -251,6 +253,18 @@ export function SchedulePage() {
                 {formatMoney(selected.slot.price)}
               </p>
               {selected.slot.blockId && <p>Lý do bảo trì: {selected.slot.blockReason ?? 'Không ghi'}</p>}
+              {selected.slot.status === 'available' && (
+                <div className="owner-inline-form">
+                  <FormField label="Lý do khóa sân"><input value={blockReason} onChange={(event) => setBlockReason(event.target.value)} /></FormField>
+                  <button className="owner-button" onClick={async () => {
+                    try {
+                      const result = await createBlock(selected.fieldId, { startAt: selected.slot.startAt, endAt: selected.slot.endAt, reason: blockReason || 'Bảo trì' })
+                      if (result.rejectedBookingIds.length) reloadAll(`Đã khóa sân và hủy ${result.rejectedBookingIds.length} đơn bị ảnh hưởng.`)
+                      else reloadAll('Đã tạo lịch bảo trì cho khung giờ này.')
+                    } catch (error) { setMessage(error instanceof Error ? error.message : 'Không thể tạo lịch khóa sân.') }
+                  }}>Khóa sân bảo trì</button>
+                </div>
+              )}
               {selectedBooking && (
                 <div className="owner-booking-detail">
                   <p>

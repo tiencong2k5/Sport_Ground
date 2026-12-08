@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   Injectable,
   ServiceUnavailableException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
@@ -23,12 +24,15 @@ export class CloudinaryService {
   constructor(private readonly config: ConfigService) {}
 
   async uploadFieldImage(file: UploadedFieldImage) {
+    return this.uploadImage(file, 'sport-ground/fields');
+  }
+
+  async uploadImage(file: UploadedFieldImage, folder: string) {
     if (!/^image\/(jpeg|png|webp)$/.test(file.mimetype)) {
-      throw new BadGatewayException('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP');
+      throw new UnsupportedMediaTypeException('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP');
     }
     const credentials = this.credentials();
     const timestamp = Math.floor(Date.now() / 1000).toString();
-    const folder = 'sport-ground/fields';
     const signature = this.sign({ folder, timestamp }, credentials.apiSecret);
     const body = new FormData();
     body.append('file', new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }), file.originalname);

@@ -49,8 +49,7 @@ export function RoleLoginPage({ message }: { message?: string } = {}) {
   return (
     <main className="portal-page">
       <a className="brand portal-brand" href="/">
-        <span className="brand-mark">S</span>
-        <span>sport<span className="brand-light">ground</span></span>
+        <span>Sport<span className="brand-light">ground</span></span>
       </a>
       <section className="portal-card">
         <p className="portal-eyebrow">SPORT GROUND</p>

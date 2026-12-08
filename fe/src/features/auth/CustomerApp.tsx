@@ -1,20 +1,31 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../lib/api'
-import { getCurrentUser, getRoleHome, logout, type CurrentUser } from './auth.api'
+import { getCurrentUser, getRoleHome, getStoredAuthUser, logout, type CurrentUser } from './auth.api'
 import CustomerPortal from './CustomerPortal'
 import { RoleLoginPage } from './RoleLoginPage'
 import './portal.css'
 
 export default function CustomerApp() {
-  const [user, setUser] = useState<CurrentUser | null>(null)
+  const [user, setUser] = useState<CurrentUser | null>(() => {
+    const stored = getStoredAuthUser()
+    return stored ? { userId: stored.id, email: stored.email, name: stored.name, phone: stored.phone, roles: stored.roles, status: stored.status ?? 'ACTIVE' } : null
+  })
+  const [storedUser] = useState(getStoredAuthUser)
   const [checking, setChecking] = useState(
-    () => Boolean(sessionStorage.getItem('accessToken')),
+    () => Boolean(sessionStorage.getItem('accessToken')) && !getStoredAuthUser(),
   )
   const [redirecting, setRedirecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!sessionStorage.getItem('accessToken')) {
+      return
+    }
+    if (storedUser) {
+      if (!storedUser.roles.includes('CUSTOMER')) {
+        setRedirecting(true)
+        window.location.replace(getRoleHome(storedUser.roles))
+      }
       return
     }
     getCurrentUser()
@@ -38,7 +49,7 @@ export default function CustomerApp() {
         )
       })
       .finally(() => setChecking(false))
-  }, [])
+  }, [storedUser])
 
   if (checking || redirecting) return <div className="portal-loading">Đang kiểm tra phiên đăng nhập…</div>
   if (error) {

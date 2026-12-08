@@ -7,7 +7,9 @@ const root = createRoot(document.getElementById('root')!)
 
 const path = window.location.pathname
 const route =
-  path.startsWith('/owner')
+  path.startsWith('/realtime-demo')
+    ? import('./features/realtime/RealtimeDemoApp.tsx').then(({ default: Page }) => Page)
+    : path.startsWith('/owner')
     ? import('./features/owner/OwnerApp.tsx').then(({ default: Page }) => Page)
     : path.startsWith('/admin')
       ? import('./features/admin/AdminApp.tsx').then(({ default: Page }) => Page)

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   getFieldFilterOptions,
+  getCachedDefaultFields,
+  getCachedFieldFilters,
   searchFields,
   type FieldFilterOptions,
   type FieldSearchParams,
@@ -73,11 +75,12 @@ export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'la
   const [options, setOptions] = useState<FieldFilterOptions>({
     sportTypes: [],
     areas: [],
+    ...(getCachedFieldFilters() ?? {}),
   })
-  const [fields, setFields] = useState<SportField[]>([])
+  const [fields, setFields] = useState<SportField[]>(() => getCachedDefaultFields() ?? [])
   const [appliedDate, setAppliedDate] = useState('')
   const appliedTimeFilter = Boolean(appliedDate)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !getCachedDefaultFields())
   const [error, setError] = useState<string | null>(null)
   const [filterError, setFilterError] = useState<string | null>(null)
 
@@ -275,6 +278,7 @@ export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'la
                   key={field.id}
                   href={`#/fields/${field.id}${appliedDate ? `?date=${appliedDate}` : ''}`}
                 >
+                  {field.imageUrls?.[0] && <img className="result-image" src={field.imageUrls[0]} alt={`Ảnh ${field.name}`} loading="lazy" />}
                   <span className="result-sport">{field.sportType}</span>
                   <h4>{field.name}</h4>
                   {field.description && <p>{field.description}</p>}

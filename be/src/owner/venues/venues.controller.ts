@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -8,8 +9,11 @@ import {
   Patch,
   Post,
   Put,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from '../../auth/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { AuthenticatedUser } from '../../auth/jwt.strategy';
@@ -20,6 +24,7 @@ import {
   UpdateVenueDto,
 } from './venue.dto';
 import { VenuesService } from './venues.service';
+import { UploadedFieldImage } from '../fields/cloudinary.service';
 
 @UseGuards(JwtAuthGuard, ApprovedOwnerGuard)
 @Controller('owner/venues')
@@ -32,8 +37,10 @@ export class VenuesController {
   }
 
   @Post()
-  create(@CurrentUser() user: AuthenticatedUser, @Body() input: CreateVenueDto) {
-    return this.venues.create(user.userId, input);
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  create(@CurrentUser() user: AuthenticatedUser, @Body() input: CreateVenueDto, @UploadedFile() image?: UploadedFieldImage) {
+    if (!image) throw new BadRequestException('Cần đính kèm ảnh cơ sở');
+    return this.venues.create(user.userId, input, image);
   }
 
   @Get(':venueId')

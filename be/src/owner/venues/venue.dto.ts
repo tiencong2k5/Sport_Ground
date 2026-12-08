@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
@@ -42,6 +43,18 @@ export class CreateVenueDto {
   @MinLength(2)
   @MaxLength(80)
   city: string;
+
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 })
+  @Min(-90)
+  @Max(90)
+  latitude: number;
+
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 })
+  @Min(-180)
+  @Max(180)
+  longitude: number;
 
   @IsOptional()
   @Transform(trim)
@@ -86,6 +99,20 @@ export class UpdateVenueDto {
   city?: string;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 })
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 7 })
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
+
+  @IsOptional()
   @Transform(trim)
   @Matches(/^(0|\+84)\d{9,10}$/, { message: 'Số điện thoại không hợp lệ' })
   phone?: string;
@@ -114,7 +141,7 @@ export class OperatingHourDto {
 
   @IsInt()
   @Min(0)
-  @Max(23 * 60 + 59)
+  @Max(24 * 60)
   closeMinute: number;
 
   @IsBoolean()

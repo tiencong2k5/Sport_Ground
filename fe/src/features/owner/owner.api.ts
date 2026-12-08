@@ -37,6 +37,8 @@ export interface Venue {
   city: string
   phone: string | null
   description: string | null
+  latitude?: number | null
+  longitude?: number | null
   imageUrls: string[]
   slotMinutes: number
   isActive: boolean
@@ -170,6 +172,7 @@ export interface OwnerOverview {
   pendingBookings: number
   activeVenues: number
   activeFields: number
+  maintenanceFields: number
 }
 
 export interface PriceQuote {
@@ -205,6 +208,8 @@ export interface VenueInput {
   city: string
   phone?: string
   description?: string
+  latitude?: number
+  longitude?: number
   isActive?: boolean
 }
 
@@ -279,7 +284,14 @@ export const getOverview = () => apiRequest<OwnerOverview>('/owner/overview', au
 
 export const getVenues = () => apiRequest<Venue[]>('/owner/venues', auth)
 export const getVenue = (venueId: string) => apiRequest<VenueDetail>(`/owner/venues/${id(venueId)}`, auth)
-export const createVenue = (input: VenueInput) => apiRequest<Venue>('/owner/venues', json('POST', input))
+export const createVenue = (input: VenueInput, image: File) => {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined && value !== null) body.append(key, String(value))
+  }
+  body.append('image', image)
+  return apiRequest<Venue>('/owner/venues', { ...auth, method: 'POST', body })
+}
 export const updateVenue = (venueId: string, input: Partial<VenueInput>) =>
   apiRequest<Venue>(`/owner/venues/${id(venueId)}`, json('PATCH', input))
 export const deleteVenue = (venueId: string) =>

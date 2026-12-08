@@ -157,6 +157,8 @@ export class FieldsService {
               ? 'held'
               : slot.status === 'past'
                 ? 'past'
+                : slot.status === 'blocked'
+                  ? 'maintenance'
                 : 'booked',
           price: slot.price,
         })),
@@ -171,11 +173,12 @@ export class FieldsService {
   private toPublicField(
     field: Prisma.SportFieldGetPayload<{ include: typeof fieldDetails }>,
   ) {
+    const { images, ...publicField } = field;
     const prices = field.pricingRules.map((rule) => Number(rule.pricePerHour));
     return {
-      ...field,
+      ...publicField,
       sportType: field.sportType.name,
-      imageUrls: field.images.map(({ imageUrl }) => imageUrl),
+      imageUrls: images.map(({ imageUrl }) => imageUrl),
       pricingRules: field.pricingRules.map((rule) => ({
         ...rule,
         pricePerHour: Number(rule.pricePerHour),

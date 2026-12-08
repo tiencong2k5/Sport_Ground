@@ -4,7 +4,7 @@ import { BookingPanel } from '../bookings/BookingPanel'
 import type { Booking } from '../bookings/bookings.api'
 import { FieldReviews } from '../reviews/FieldReviews'
 import { AvailabilityGrid } from './AvailabilityGrid'
-import { getField, type FieldDetail } from './fields.api'
+import { getCachedField, getField, type FieldDetail } from './fields.api'
 import type { SlotSelection } from './slot-selection'
 import './FieldDetailPage.css'
 
@@ -17,7 +17,7 @@ export function FieldDetailPage({ fieldId, initialDate }: FieldDetailPageProps) 
   const [selection, setSelection] = useState<SlotSelection | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [lastBooking, setLastBooking] = useState<Booking | null>(null)
-  const [field, setField] = useState<FieldDetail | null>(null)
+  const [field, setField] = useState<FieldDetail | null>(() => getCachedField(fieldId) ?? null)
   const [error, setError] = useState<string | null>(null)
   const [activeImage, setActiveImage] = useState(0)
 
@@ -48,7 +48,7 @@ export function FieldDetailPage({ fieldId, initialDate }: FieldDetailPageProps) 
     )
   }
 
-  if (!field) {
+  if (!field || field.id !== fieldId) {
     return (
       <section className="field-detail">
         <p className="detail-loading">Đang tải thông tin sân...</p>

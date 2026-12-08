@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../lib/api'
-import { getCurrentUser, getRoleHome, logout } from '../auth/auth.api'
+import { getCurrentUser, getRoleHome, getStoredAuthUser, logout } from '../auth/auth.api'
 import { RoleLoginPage } from '../auth/RoleLoginPage'
 import { getOwnerProfile, type OwnerProfile } from './owner.api'
 import { useHashPath } from './navigation'
 import { errorMessage } from './owner.format'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
 import { BookingsPage } from './pages/BookingsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { FieldDetailPage } from './pages/FieldDetailPage'
@@ -40,15 +41,27 @@ export default function OwnerApp() {
   const [session, setSession] = useState<Session>(initialSession)
 
   useEffect(() => {
-    if (session.state !== 'checking') return
-    getCurrentUser()
-      .then(async (user) => {
-        if (!user.roles.includes('OWNER')) {
-          window.location.replace(getRoleHome(user.roles))
-          return
+    if (session.state !== 'checking' && session.state !== 'ready') return
+    const storedUser = getStoredAuthUser()
+    if (storedUser && !storedUser.roles.includes('OWNER')) {
+      window.location.replace(getRoleHome(storedUser.roles))
+      return
+    }
+    const profileRequest = storedUser?.roles.includes('OWNER')
+      ? getOwnerProfile()
+      : getCurrentUser().then((user) => {
+          if (!user.roles.includes('OWNER')) {
+            window.location.replace(getRoleHome(user.roles))
+            return null
+          }
+          return getOwnerProfile()
+        })
+    profileRequest
+      .then((profile) => {
+        if (profile) {
+          writeDataCache(`sport-ground:owner:${storedUser?.id ?? 'owner'}:profile`, profile)
+          setSession({ state: 'ready', profile })
         }
-        const profile = await getOwnerProfile()
-        setSession({ state: 'ready', profile })
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 401) logout()
@@ -107,9 +120,8 @@ export default function OwnerApp() {
     <div className="owner-shell">
       <aside className="owner-sidebar">
         <a className="brand owner-brand" href="/" aria-label="Sport Ground trang chủ">
-          <span className="brand-mark">S</span>
           <span>
-            sport<span className="brand-light">ground</span>
+            Sport<span className="brand-light">ground</span>
           </span>
         </a>
         <p className="owner-sidebar-caption">Kênh chủ sân</p>
@@ -178,6 +190,7 @@ function initialSession(): Session {
     const raw = sessionStorage.getItem('authUser')
     const user = raw
       ? JSON.parse(raw) as {
+          id?: string
           roles?: string[]
           status?: string
           lockedAt?: string | null
@@ -193,6 +206,10 @@ function initialSession(): Session {
         lockedAt: user.lockedAt ?? null,
         reason: user.lockedReason ?? null,
       }
+    }
+    if (user?.roles?.includes('OWNER')) {
+      const profile = readDataCache<OwnerProfile>(`sport-ground:owner:${user.id ?? 'owner'}:profile`)
+      if (profile) return { state: 'ready', profile }
     }
   } catch {
     return { state: 'checking' }

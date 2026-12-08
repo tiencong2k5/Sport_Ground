@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../../lib/api'
-import { getCurrentUser, getRoleHome, logout } from '../auth/auth.api'
+import { getCurrentUser, getRoleHome, getStoredAuthUser, logout } from '../auth/auth.api'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
 import { RoleLoginPage } from '../auth/RoleLoginPage'
 import {
   getAdminComplaints,
@@ -81,12 +82,26 @@ const NAV: { id: Tab; label: string; icon: string }[] = [
 ]
 
 export default function AdminApp() {
-  const [data, setData] = useState<DashboardData>(EMPTY_DATA)
+  const storedAuthUser = getStoredAuthUser()
+  const adminCachePrefix = `sport-ground:admin:${storedAuthUser?.id ?? 'admin'}`
+  const dashboardCacheKey = `${adminCachePrefix}:dashboard`
+  const ownersCacheKey = `${adminCachePrefix}:owners`
+  const usersCacheKey = `${adminCachePrefix}:users:`
+  const complaintsCacheKey = `${adminCachePrefix}:complaints:default`
+  const administratorsCacheKey = `${adminCachePrefix}:administrators`
+  const [data, setData] = useState<DashboardData>(() => ({
+    ...EMPTY_DATA,
+    dashboard: readDataCache<AdminDashboard>(dashboardCacheKey) ?? EMPTY_DASHBOARD,
+    owners: readDataCache<AdminOwner[]>(ownersCacheKey) ?? [],
+    users: readDataCache<AdminUser[]>(`${usersCacheKey}`) ?? [],
+    complaints: readDataCache<AdminComplaint[]>(complaintsCacheKey) ?? [],
+    administrators: readDataCache<AdminAdministrator[]>(administratorsCacheKey) ?? [],
+  }))
   const [tab, setTab] = useState<Tab>('dashboard')
   const [loading, setLoading] = useState(
-    () => Boolean(sessionStorage.getItem('accessToken')),
+    () => Boolean(sessionStorage.getItem('accessToken')) && !readDataCache(dashboardCacheKey),
   )
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(() => Boolean(storedAuthUser?.roles.includes('ADMIN')))
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [acting, setActing] = useState(false)
@@ -95,21 +110,28 @@ export default function AdminApp() {
   const [complaintFilters, setComplaintFilters] = useState<AdminComplaintFilters>({})
   const [selectedComplaint, setSelectedComplaint] = useState<AdminComplaint | null>(null)
   const [complaintDetailLoading, setComplaintDetailLoading] = useState(false)
+  const [ownersReady, setOwnersReady] = useState(() => Boolean(readDataCache<AdminOwner[]>(ownersCacheKey)))
+  const [usersReady, setUsersReady] = useState(() => Boolean(readDataCache<AdminUser[]>(usersCacheKey)))
+  const [complaintsReady, setComplaintsReady] = useState(() => Boolean(readDataCache<AdminComplaint[]>(complaintsCacheKey)))
+  const [administratorsReady, setAdministratorsReady] = useState(() => Boolean(readDataCache<AdminAdministrator[]>(administratorsCacheKey)))
 
   useEffect(() => {
     if (!sessionStorage.getItem('accessToken')) return
     let active = true
-    getCurrentUser()
-      .then((user) => {
-        if (!user.roles.includes('ADMIN')) {
-          window.location.replace(getRoleHome(user.roles))
+    const storedUser = getStoredAuthUser()
+    const rolesPromise = storedUser ? Promise.resolve(storedUser.roles) : getCurrentUser().then((user) => user.roles)
+    rolesPromise
+      .then((roles) => {
+        if (!roles.includes('ADMIN')) {
+          window.location.replace(getRoleHome(roles))
           return null
         }
-        return loadAdminData()
+        return getAdminDashboard()
       })
-      .then((nextData) => {
-        if (!active || !nextData) return
-        setData(nextData)
+      .then((dashboard) => {
+        if (!active || !dashboard) return
+        writeDataCache(dashboardCacheKey, dashboard)
+        setData((current) => ({ ...current, dashboard }))
         setIsAdmin(true)
       })
       .catch((caught: unknown) => {
@@ -132,40 +154,68 @@ export default function AdminApp() {
   }, [])
 
   useEffect(() => {
-    if (!isAdmin) return
+    if (!isAdmin || !['owners', 'users'].includes(tab) || ownersReady) return
+    let active = true
+    getAdminOwners()
+      .then((owners) => {
+        if (active) {
+          writeDataCache(ownersCacheKey, owners)
+          setData((current) => ({ ...current, owners }))
+          setOwnersReady(true)
+        }
+      })
+      .catch((caught: unknown) => { if (active) setError(errorMessage(caught)) })
+    return () => { active = false }
+  }, [isAdmin, tab, ownersReady])
+
+  useEffect(() => {
+    if (!isAdmin || tab !== 'users') return
     let active = true
     const timer = window.setTimeout(() => {
       getAdminUsers(search)
         .then((users) => {
-          if (active) setData((current) => ({ ...current, users }))
+          if (active) {
+            writeDataCache(`${usersCacheKey}${search.trim().toLocaleLowerCase()}`, users)
+            setData((current) => ({ ...current, users }))
+            setUsersReady(true)
+          }
         })
         .catch((caught: unknown) => {
           if (active) setError(errorMessage(caught))
         })
-    }, 250)
+    }, search ? 250 : 0)
     return () => {
       active = false
       window.clearTimeout(timer)
     }
-  }, [isAdmin, search])
+  }, [isAdmin, tab, search])
 
   useEffect(() => {
-    if (!isAdmin) return
+    if (!isAdmin || tab !== 'complaints') return
     let active = true
     const timer = window.setTimeout(() => {
-      getAdminComplaints(complaintFilters)
-        .then((complaints) => {
-          if (active) setData((current) => ({ ...current, complaints }))
+      Promise.all([
+        getAdminComplaints(complaintFilters),
+        administratorsReady ? Promise.resolve(null) : getAdminAdministrators(),
+      ])
+        .then(([complaints, administrators]) => {
+          if (active) {
+            writeDataCache(complaintsCacheKey, complaints)
+            if (administrators) writeDataCache(administratorsCacheKey, administrators)
+            setData((current) => ({ ...current, complaints, ...(administrators ? { administrators } : {}) }))
+            setComplaintsReady(true)
+            if (administrators) setAdministratorsReady(true)
+          }
         })
         .catch((caught: unknown) => {
           if (active) setError(errorMessage(caught))
         })
-    }, 200)
+    }, Object.keys(complaintFilters).length ? 200 : 0)
     return () => {
       active = false
       window.clearTimeout(timer)
     }
-  }, [isAdmin, complaintFilters])
+  }, [isAdmin, tab, complaintFilters, administratorsReady])
 
   const act = async (operation: () => Promise<unknown>) => {
     setActing(true)
@@ -285,7 +335,7 @@ export default function AdminApp() {
           />
         )}
         {tab === 'owners' && (
-          <OwnersPanel
+          ownersReady ? <OwnersPanel
             items={data.owners}
             acting={acting}
             onView={showUser}
@@ -293,26 +343,26 @@ export default function AdminApp() {
             onReview={(id, status, reason) =>
               act(() => reviewOwnerApplication(id, status, reason)).catch(() => undefined)
             }
-          />
+          /> : <div className="admin-loading">Äang táº£i danh sÃ¡ch chá»§ sÃ¢nâ€¦</div>
         )}
         {tab === 'users' && (
-          <UsersPanel
+          ownersReady && usersReady ? <UsersPanel
             customers={data.users}
             owners={data.owners.filter((owner) => !search.trim() || [owner.name, owner.email, owner.phone ?? ''].some((value) => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))}
             acting={acting}
             onView={showUser}
             onStatus={(id, status, reason) => { void act(() => setUserStatus(id, status, reason)).catch(() => undefined) }}
-          />
+          /> : <div className="admin-loading">Äang táº£i danh sÃ¡ch ngÆ°á»i dÃ¹ngâ€¦</div>
         )}
         {tab === 'complaints' && (
-          <ComplaintsPanel
+          complaintsReady && administratorsReady ? <ComplaintsPanel
             items={data.complaints}
             administrators={data.administrators}
             filters={complaintFilters}
             onFiltersChange={setComplaintFilters}
             acting={acting}
             onOpen={showComplaint}
-          />
+          /> : <div className="admin-loading">Äang táº£i khiáº¿u náº¡iâ€¦</div>
         )}
       </main>
       {(detailLoading || selectedUser) && (

@@ -106,7 +106,7 @@ export class RevenueService {
   /** Số liệu nhanh cho trang tổng quan của chủ sân. */
   async getOverview(ownerId: string) {
     const today = toVnParts(new Date()).date;
-    const [todayStats, monthStats, pending, venues, fields] = await Promise.all([
+    const [todayStats, monthStats, pending, venues, fields, maintenanceFields] = await Promise.all([
       this.getRevenue(ownerId, { groupBy: 'day', from: today, to: today }),
       this.getRevenue(ownerId, { groupBy: 'day' }),
       this.prisma.booking.count({
@@ -120,6 +120,11 @@ export class RevenueService {
       this.prisma.sportField.count({
         where: { isActive: true, complex: { ownerId, status: 'ACTIVE' } },
       }),
+      this.prisma.sportField.count({ where: {
+        isActive: true,
+        complex: { ownerId, status: 'ACTIVE' },
+        blocks: { some: { status: 'ACTIVE', startAt: { lte: new Date() }, endAt: { gt: new Date() } } },
+      } }),
     ]);
     return {
       today: { revenue: todayStats.totalRevenue, bookings: todayStats.totalBookings },
@@ -127,6 +132,7 @@ export class RevenueService {
       pendingBookings: pending,
       activeVenues: venues,
       activeFields: fields,
+      maintenanceFields,
     };
   }
 }

@@ -25,7 +25,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const send = (token?: string) => {
     const requestHeaders = new Headers(headers)
-    if (options.body && !requestHeaders.has('Content-Type')) {
+    if (options.body && !(options.body instanceof FormData) && !requestHeaders.has('Content-Type')) {
       requestHeaders.set('Content-Type', 'application/json')
     }
     if (authenticated && token) {

@@ -33,6 +33,7 @@ const STATUS_LABEL = {
   held: 'Đang giữ',
   booked: 'Đã đặt',
   past: 'Đã qua',
+  maintenance: 'Bảo trì',
 } as const
 
 export function AvailabilityGrid({
@@ -119,6 +120,7 @@ export function AvailabilityGrid({
         <span><i className="slot--selected" /> Đang chọn</span>
         <span><i className="slot--held" /> Đang được giữ</span>
         <span><i className="slot--booked" /> Đã đặt</span>
+        <span><i className="slot--maintenance" /> Bảo trì</span>
       </div>
 
       {error && <p className="search-error" role="alert">{error}</p>}

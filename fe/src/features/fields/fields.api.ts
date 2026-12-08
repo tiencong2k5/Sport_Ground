@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/api'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
 
 export interface SportField {
   id: string
@@ -7,7 +8,7 @@ export interface SportField {
   location: string
   description: string | null
   pricePerHour: number | null
-  imageUrls?: string[]
+  imageUrls: string[]
   isActive: boolean
 }
 
@@ -15,7 +16,7 @@ export interface FieldDetail extends SportField {
   rating: { average: number | null; count: number }
 }
 
-export type SlotStatus = 'available' | 'held' | 'booked' | 'past'
+export type SlotStatus = 'available' | 'held' | 'booked' | 'past' | 'maintenance'
 
 export interface AvailabilitySlot {
   startTime: string
@@ -54,7 +55,7 @@ export interface FieldFilterOptions {
 }
 
 export function getFields() {
-  return apiRequest<SportField[]>('/fields')
+  return cachedPublicRequest<SportField[]>('fields:all', '/fields')
 }
 
 export function searchFields(params: FieldSearchParams) {
@@ -63,15 +64,35 @@ export function searchFields(params: FieldSearchParams) {
     if (value !== undefined && value !== '') query.set(key, String(value))
   }
   const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  return apiRequest<SportField[]>(`/fields/search${suffix}`)
+  const cacheKey = `fields:search:${JSON.stringify(Object.fromEntries(query.entries()))}`
+  return cachedPublicRequest<SportField[]>(cacheKey, `/fields/search${suffix}`)
 }
 
 export function getFieldFilterOptions() {
-  return apiRequest<FieldFilterOptions>('/fields/filters')
+  return cachedPublicRequest<FieldFilterOptions>('fields:filters', '/fields/filters')
 }
 
 export function getField(id: string) {
-  return apiRequest<FieldDetail>(`/fields/${encodeURIComponent(id)}`)
+  return cachedPublicRequest<FieldDetail>(`fields:detail:${id}`, `/fields/${encodeURIComponent(id)}`)
+}
+
+export function getCachedDefaultFields() {
+  return readDataCache<SportField[]>('sport-ground:fields:search:{}', 'local')
+}
+
+export function getCachedFieldFilters() {
+  return readDataCache<FieldFilterOptions>('sport-ground:fields:filters', 'local')
+}
+
+export function getCachedField(id: string) {
+  return readDataCache<FieldDetail>(`sport-ground:fields:detail:${id}`, 'local')
+}
+
+function cachedPublicRequest<T>(key: string, url: string): Promise<T> {
+  return apiRequest<T>(url).then((data) => {
+    writeDataCache(`sport-ground:${key}`, data, 'local')
+    return data
+  })
 }
 
 export function getAvailability(id: string, from?: string, days = 7) {

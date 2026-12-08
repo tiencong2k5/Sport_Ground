@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { BookingStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OwnershipService } from '../common/ownership.service';
+import { CloudinaryService, UploadedFieldImage } from '../fields/cloudinary.service';
 import { formatMinute } from '../common/vn-time';
 import {
   ownerFieldInclude,
@@ -41,6 +42,7 @@ export class VenuesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ownership: OwnershipService,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
   async findMine(ownerId: string) {
@@ -61,9 +63,13 @@ export class VenuesService {
     return this.toVenue(venue);
   }
 
-  async create(ownerId: string, input: CreateVenueDto) {
+  async create(ownerId: string, input: CreateVenueDto, image: UploadedFieldImage) {
     const now = new Date();
-    const venue = await this.prisma.courtComplex.create({
+    const uploaded = await this.cloudinary.uploadImage(image, 'sport-ground/venues');
+    let venueId: string;
+    try {
+      venueId = await this.prisma.$transaction(async (transaction) => {
+        const created = await transaction.courtComplex.create({
       data: {
         id: randomUUID(),
         ownerId,
@@ -71,24 +77,36 @@ export class VenuesService {
         address: input.address,
         district: input.district,
         province: input.city,
+        latitude: input.latitude,
+        longitude: input.longitude,
         phone: input.phone,
         description: input.description,
         status: 'ACTIVE',
         createdAt: now,
         updatedAt: now,
+        images: { create: { id: randomUUID(), imageUrl: uploaded.imageUrl, publicId: uploaded.publicId, isPrimary: true, displayOrder: 0 } },
       },
-      include: venueInclude,
-    });
+        select: { id: true },
+        });
+        return created.id;
+      });
+    } catch (error) {
+      await this.cloudinary.deleteImage(uploaded.publicId).catch(() => undefined);
+      throw error;
+    }
+    const venue = await this.prisma.courtComplex.findUniqueOrThrow({ where: { id: venueId }, include: venueInclude });
     return this.toVenue(venue);
   }
 
   async update(ownerId: string, venueId: string, input: UpdateVenueDto) {
     await this.ownership.getOwnedVenue(ownerId, venueId);
-    const { city, isActive, ...data } = input;
+    const { city, isActive, latitude, longitude, ...data } = input;
     await this.prisma.courtComplex.update({
       where: { id: venueId },
       data: {
         ...data,
+        ...(latitude !== undefined ? { latitude } : {}),
+        ...(longitude !== undefined ? { longitude } : {}),
         ...(city !== undefined ? { province: city } : {}),
         ...(isActive !== undefined ? { status: isActive ? 'ACTIVE' : 'INACTIVE' } : {}),
       },
@@ -198,6 +216,8 @@ export class VenuesService {
       city: venue.province ?? '',
       phone: venue.phone,
       description: venue.description,
+      latitude: venue.latitude === null ? null : Number(venue.latitude),
+      longitude: venue.longitude === null ? null : Number(venue.longitude),
       imageUrls: venue.images.map(({ imageUrl }) => imageUrl),
       slotMinutes: operatingHours[0]?.slotDuration ?? DEFAULT_SLOT_MINUTES,
       isActive: venue.status === 'ACTIVE',
