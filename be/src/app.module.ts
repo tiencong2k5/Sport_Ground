@@ -10,6 +10,8 @@ import { OwnerModule } from './owner/owner.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -31,6 +33,8 @@ import { AdminModule } from './admin/admin.module';
         JWT_SECRET: Joi.string().min(32).required(),
         JWT_EXPIRES_IN: Joi.string().default('1h'),
         JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
+        RESEND_API_KEY: Joi.string().allow('').optional(),
+        EMAIL_FROM: Joi.string().allow('').optional(),
       }),
     }),
     PrismaModule,
@@ -41,6 +45,8 @@ import { AdminModule } from './admin/admin.module';
     HealthModule,
     OwnerModule,
     AdminModule,
+    ReviewsModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

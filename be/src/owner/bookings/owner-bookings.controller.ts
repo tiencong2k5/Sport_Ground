@@ -47,6 +47,14 @@ export class OwnerBookingsController {
     return this.bookings.reject(user.userId, bookingId, input.reason);
   }
 
+  @Patch('bookings/:bookingId/complete')
+  complete(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', new ParseUUIDPipe()) bookingId: string,
+  ) {
+    return this.bookings.complete(user.userId, bookingId);
+  }
+
   @Get('fields/:fieldId/schedule')
   fieldSchedule(
     @CurrentUser() user: AuthenticatedUser,

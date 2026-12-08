@@ -15,6 +15,16 @@
   border-bottom: 1px solid #e5e9e2;
 }
 
+.home-login {
+  padding: 10px 15px;
+  border-radius: 7px;
+  background: #1b7347;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -335,7 +345,15 @@ h2 {
   }
 
   .topbar {
-    height: 68px;
+    height: auto;
+    min-height: 68px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 0;
+  }
+
+  .home-login {
+    margin-left: auto;
   }
 
   .hero {

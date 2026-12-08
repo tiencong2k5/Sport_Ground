@@ -15,6 +15,7 @@
     "db:seed:owner:reset": "nest build && node dist/owner/dev/seed-owner.js --reset",
     "owner:approve": "nest build && node dist/owner/dev/approve-owner.js",
     "test:auth": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/auth/auth.service.spec.js",
+    "test:booking": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/bookings/booking-policy.spec.js dist/test/owner/pricing/price-calculator.spec.js",
     "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/owner/pricing/price-calculator.spec.js",
     "db:seed:fields": "nest build && node dist/fields/dev/seed-fields.js"
   },

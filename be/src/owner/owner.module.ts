@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AvailabilityService } from './availability/availability.service';
 import { BlocksController } from './blocks/blocks.controller';
 import { BlocksService } from './blocks/blocks.service';
@@ -24,7 +25,7 @@ import { VenuesService } from './venues/venues.service';
  * (tính totalPrice, kiểm tra giờ mở cửa và lịch bảo trì).
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, NotificationsModule],
   controllers: [
     OwnerRegistrationController,
     VenuesController,

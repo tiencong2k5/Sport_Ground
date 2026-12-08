@@ -1,6 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { BookingStatus, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AvailabilityService } from '../owner/availability/availability.service';
+import {
+  addDays,
+  formatMinute,
+  isValidDateString,
+} from '../owner/common/vn-time';
+import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { SearchFieldsDto } from './dto/search-fields.dto';
 import { TimeRange, toTimeRange } from './time-range';
 
@@ -13,7 +20,10 @@ const fieldDetails = {
 
 @Injectable()
 export class FieldsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly availability: AvailabilityService,
+  ) {}
 
   async findAll() {
     const fields = await this.prisma.sportField.findMany({
@@ -26,11 +36,38 @@ export class FieldsService {
 
   async search(query: SearchFieldsDto) {
     const range = toTimeRange(query.date, query.startTime, query.endTime);
-    const fields = await this.prisma.sportField.findMany({
+    let fields = await this.prisma.sportField.findMany({
       where: this.buildSearchWhere(query, range),
       include: fieldDetails,
       orderBy: [{ complex: { province: 'asc' } }, { name: 'asc' }],
     });
+
+    if (range && query.date) {
+      const schedules = await Promise.all(
+        fields.map((field) =>
+          this.availability.getSchedule(field.id, query.date!, query.date!),
+        ),
+      );
+      fields = fields.filter((_, index) => {
+        const slots = schedules[index][0]?.slots ?? [];
+        const requestedSlots = slots.filter((slot) => {
+          const slotStart = new Date(slot.startAt);
+          const slotEnd = new Date(slot.endAt);
+          return slotStart >= range.startAt && slotEnd <= range.endAt;
+        });
+        return (
+          requestedSlots.length > 0 &&
+          requestedSlots[0].startAt === range.startAt.toISOString() &&
+          requestedSlots[requestedSlots.length - 1].endAt ===
+            range.endAt.toISOString() &&
+          requestedSlots.every((slot) => slot.status === 'available') &&
+          requestedSlots.every(
+            (slot, index) =>
+              index === 0 || slot.startAt === requestedSlots[index - 1].endAt,
+          )
+        );
+      });
+    }
 
     const quantity = query.quantity ?? 1;
     if (quantity <= 1) return fields.map((field) => this.toPublicField(field));
@@ -73,7 +110,62 @@ export class FieldsService {
       include: fieldDetails,
     });
     if (!field) throw new NotFoundException('Field not found');
-    return this.toPublicField(field);
+    const rating = await this.prisma.review.aggregate({
+      where: { complexId: field.complexId, status: 'VISIBLE' },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    return {
+      ...this.toPublicField(field),
+      imageUrls: [],
+      rating: { average: rating._avg.rating, count: rating._count._all },
+    };
+  }
+
+  async getAvailability(id: string, query: AvailabilityQueryDto) {
+    await this.findById(id);
+    const from = query.from ?? this.todayInVietnam();
+    const days = query.days ?? 7;
+    if (!isValidDateString(from)) {
+      throw new BadRequestException('Ngày xem lịch không hợp lệ');
+    }
+    const to = addDays(from, days - 1);
+    const schedule = await this.availability.getSchedule(id, from, to);
+    const firstOpenDay = schedule.find((day) => day.openMinute !== null);
+    const firstSlot = schedule.find((day) => day.slots.length > 0)?.slots[0];
+    return {
+      fieldId: id,
+      from,
+      days,
+      openTime: firstOpenDay?.openMinute === null || firstOpenDay?.openMinute === undefined
+        ? null
+        : formatMinute(firstOpenDay.openMinute),
+      closeTime: firstOpenDay?.closeMinute === null || firstOpenDay?.closeMinute === undefined
+        ? null
+        : formatMinute(firstOpenDay.closeMinute),
+      slotMinutes: firstSlot ? firstSlot.endMinute - firstSlot.startMinute : null,
+      grid: schedule.map((day) => ({
+        date: day.date,
+        slots: day.slots.map((slot) => ({
+          startTime: formatMinute(slot.startMinute),
+          endTime: formatMinute(slot.endMinute),
+          startAt: slot.startAt,
+          endAt: slot.endAt,
+          status: slot.status === 'available'
+            ? 'available'
+            : slot.status === 'held'
+              ? 'held'
+              : slot.status === 'past'
+                ? 'past'
+                : 'booked',
+          price: slot.price,
+        })),
+      })),
+    };
+  }
+
+  private todayInVietnam() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
   }
 
   private toPublicField(

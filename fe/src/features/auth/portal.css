@@ -45,34 +45,6 @@
   line-height: 1.65;
 }
 
-.portal-role-list {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-  margin: 22px 0;
-  padding: 5px;
-  border-radius: 10px;
-  background: #f0f4f0;
-}
-
-.portal-role-list button {
-  min-height: 42px;
-  padding: 7px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #69776e;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.portal-role-list button.is-selected {
-  background: #fff;
-  color: #17613a;
-  box-shadow: 0 1px 5px rgb(22 53 33 / 10%);
-}
-
 .portal-form {
   display: grid;
   gap: 14px;
@@ -86,9 +58,7 @@
   font-weight: 700;
 }
 
-.portal-form input,
-.admin-complaint-controls input,
-.admin-complaint-controls select {
+.portal-form input {
   min-width: 0;
   padding: 11px 12px;
   border: 1px solid #dce5dd;
@@ -99,9 +69,7 @@
   font: inherit;
 }
 
-.portal-form input:focus,
-.admin-complaint-controls input:focus,
-.admin-complaint-controls select:focus {
+.portal-form input:focus {
   border-color: #3a9760;
   box-shadow: 0 0 0 3px rgb(58 151 96 / 12%);
 }
@@ -164,7 +132,4 @@
     padding: 25px 20px;
   }
 
-  .portal-role-list {
-    grid-template-columns: 1fr;
-  }
 }

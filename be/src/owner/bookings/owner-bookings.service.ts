@@ -7,13 +7,14 @@ import {
 import { randomUUID } from 'node:crypto';
 import { BookingStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EmailNotificationService } from '../../notifications/email-notification.service';
 import { AvailabilityService } from '../availability/availability.service';
 import { OwnershipService } from '../common/ownership.service';
 import { addDays, vnDateMinuteToInstant } from '../common/vn-time';
 import { OwnerBookingQueryDto } from './owner-booking.dto';
 
 const bookingInclude = {
-  user: { select: { id: true, name: true, email: true } },
+  user: { select: { id: true, name: true, email: true, phone: true } },
   field: {
     include: {
       sportType: true,
@@ -29,6 +30,7 @@ export class OwnerBookingsService {
     private readonly prisma: PrismaService,
     private readonly ownership: OwnershipService,
     private readonly availability: AvailabilityService,
+    private readonly email: EmailNotificationService,
   ) {}
 
   async findMine(ownerId: string, query: OwnerBookingQueryDto) {
@@ -95,6 +97,11 @@ export class OwnerBookingsService {
       where: { id: bookingId },
       include: bookingInclude,
     });
+    await this.email.send(
+      confirmed.user.email,
+      `Đơn đặt sân ${confirmed.bookingCode} đã được xác nhận`,
+      `Chủ sân đã xác nhận đơn ${confirmed.bookingCode}.\nSân: ${confirmed.field.name}\nBắt đầu: ${confirmed.startAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\nKết thúc: ${confirmed.endAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
+    );
     return this.toOwnerBooking(confirmed);
   }
 
@@ -126,7 +133,46 @@ export class OwnerBookingsService {
       where: { id: bookingId },
       include: bookingInclude,
     });
+    await this.email.send(
+      rejected.user.email,
+      `Đơn đặt sân ${rejected.bookingCode} đã bị từ chối`,
+      `Chủ sân đã từ chối đơn ${rejected.bookingCode}.\nSân: ${rejected.field.name}\nLý do: ${reason}`,
+    );
     return this.toOwnerBooking(rejected);
+  }
+
+  async complete(ownerId: string, bookingId: string) {
+    const booking = await this.getOwnedBooking(ownerId, bookingId);
+    if (booking.status !== BookingStatus.CONFIRMED) {
+      throw new ConflictException('Chỉ hoàn thành được đơn đã xác nhận');
+    }
+    const now = new Date();
+    if (booking.endAt > now) {
+      throw new BadRequestException('Chỉ hoàn thành đơn sau khi đã hết giờ chơi');
+    }
+
+    await this.prisma.$transaction(async (transaction) => {
+      const { count } = await transaction.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.CONFIRMED },
+        data: { status: BookingStatus.COMPLETED, completedAt: now },
+      });
+      if (count === 0) throw new ConflictException('Đơn vừa được xử lý ở nơi khác');
+      await transaction.bookingStatusHistory.create({
+        data: {
+          id: randomUUID(),
+          bookingId,
+          changedBy: ownerId,
+          oldStatus: BookingStatus.CONFIRMED,
+          newStatus: BookingStatus.COMPLETED,
+          reason: 'Booking completed',
+        },
+      });
+    });
+    const completed = await this.prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      include: bookingInclude,
+    });
+    return this.toOwnerBooking(completed);
   }
 
   async fieldSchedule(ownerId: string, fieldId: string, from: string, to: string) {

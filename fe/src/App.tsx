@@ -59,11 +59,7 @@ function App() {
           <span className="status-dot" />
           {statusLabel}
         </span>
-        <nav className="role-links" aria-label="Cổng đăng nhập">
-          <a href="/login?role=CUSTOMER">Khách đặt</a>
-          <a href="/owner">Chủ sân</a>
-          <a href="/admin">Admin</a>
-        </nav>
+        <a className="home-login" href="/login">Đăng nhập</a>
       </header>
 
       <section className="hero">

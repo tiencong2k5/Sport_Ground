@@ -95,7 +95,7 @@ export interface OwnerBooking {
   rejectReason: string | null
   cancellationReason?: string | null
   createdAt: string
-  user: { id: string; name: string; email: string }
+  user: { id: string; name: string; email: string; phone: string | null }
   field: {
     id: string
     name: string
@@ -320,6 +320,8 @@ export const confirmBooking = (bookingId: string) =>
   apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/confirm`, { ...auth, method: 'PATCH' })
 export const rejectBooking = (bookingId: string, reason: string) =>
   apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/reject`, json('PATCH', { reason }))
+export const completeBooking = (bookingId: string) =>
+  apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/complete`, { ...auth, method: 'PATCH' })
 
 export const getVenueSchedule = (venueId: string, date: string) =>
   apiRequest<VenueSchedule>(`/owner/venues/${id(venueId)}/schedule${toQuery({ date })}`, auth)

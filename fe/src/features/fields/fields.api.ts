@@ -7,7 +7,33 @@ export interface SportField {
   location: string
   description: string | null
   pricePerHour: number | null
+  imageUrls?: string[]
   isActive: boolean
+}
+
+export interface FieldDetail extends SportField {
+  rating: { average: number | null; count: number }
+}
+
+export type SlotStatus = 'available' | 'held' | 'booked' | 'past'
+
+export interface AvailabilitySlot {
+  startTime: string
+  endTime: string
+  startAt: string
+  endAt: string
+  status: SlotStatus
+  price: number | null
+}
+
+export interface Availability {
+  fieldId: string
+  from: string
+  days: number
+  openTime: string | null
+  closeTime: string | null
+  slotMinutes: number | null
+  grid: { date: string; slots: AvailabilitySlot[] }[]
 }
 
 export interface FieldSearchParams {
@@ -45,5 +71,13 @@ export function getFieldFilterOptions() {
 }
 
 export function getField(id: string) {
-  return apiRequest<SportField>(`/fields/${encodeURIComponent(id)}`)
+  return apiRequest<FieldDetail>(`/fields/${encodeURIComponent(id)}`)
+}
+
+export function getAvailability(id: string, from?: string, days = 7) {
+  const query = new URLSearchParams({ days: String(days) })
+  if (from) query.set('from', from)
+  return apiRequest<Availability>(
+    `/fields/${encodeURIComponent(id)}/availability?${query.toString()}`,
+  )
 }

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -241,7 +242,8 @@ export class AvailabilityService {
         `Sân đang bảo trì trong khung giờ này${block.reason ? `: ${block.reason}` : ''}`,
       );
     }
-    if (booking || hold) throw new BadRequestException('Sân đã có lượt đặt trong khung giờ này');
+    if (booking || hold) throw new ConflictException('Sân đã có lượt đặt trong khung giờ này');
+    return { slotDuration: hours.slotDuration };
   }
 
   private tryCalculatePrice(

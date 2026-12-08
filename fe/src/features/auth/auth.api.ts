@@ -1,15 +1,19 @@
+import { useSyncExternalStore } from 'react'
 import { apiRequest } from '../../lib/api'
 
 export interface AuthUser {
   id: string
   email: string
   name: string
+  phone: string | null
   roles: string[]
 }
 
 export interface CurrentUser {
   userId: string
   email: string
+  name: string
+  phone: string | null
   roles: string[]
 }
 
@@ -56,12 +60,51 @@ export function getCurrentUser() {
   })
 }
 
+export function getRoleHome(roles: readonly string[]) {
+  if (roles.includes('ADMIN')) return '/admin'
+  if (roles.includes('OWNER')) return '/owner'
+  if (roles.includes('CUSTOMER')) return '/customer'
+  return '/login'
+}
+
 export function saveSession(session: AuthResponse) {
   sessionStorage.setItem('accessToken', session.accessToken)
   sessionStorage.setItem('refreshToken', session.refreshToken)
+  sessionStorage.setItem('authUser', JSON.stringify(session.user))
+  window.dispatchEvent(new Event('auth-session-change'))
 }
 
 export function logout() {
   sessionStorage.removeItem('accessToken')
   sessionStorage.removeItem('refreshToken')
+  sessionStorage.removeItem('authUser')
+  window.dispatchEvent(new Event('auth-session-change'))
+}
+
+let cachedUserJson: string | null = null
+let cachedUser: AuthUser | null = null
+
+function readCurrentUser() {
+  if (typeof window === 'undefined') return null
+  const raw = sessionStorage.getItem('accessToken')
+    ? sessionStorage.getItem('authUser')
+    : null
+  if (raw !== cachedUserJson) {
+    cachedUserJson = raw
+    try {
+      cachedUser = raw ? (JSON.parse(raw) as AuthUser) : null
+    } catch {
+      cachedUser = null
+    }
+  }
+  return cachedUser
+}
+
+function subscribeToSession(onChange: () => void) {
+  window.addEventListener('auth-session-change', onChange)
+  return () => window.removeEventListener('auth-session-change', onChange)
+}
+
+export function useCurrentUser() {
+  return useSyncExternalStore(subscribeToSession, readCurrentUser, () => null)
 }

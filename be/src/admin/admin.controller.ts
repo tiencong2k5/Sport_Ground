@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -13,6 +14,7 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
 import { AdminService } from './admin.service';
+import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
 import { ReviewOwnerApplicationDto } from './dto/review-owner-application.dto';
 import { UpdateComplaintDto } from './dto/update-complaint.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
@@ -23,9 +25,26 @@ import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
+  @Get('dashboard')
+  getDashboard() {
+    return this.admin.getDashboard();
+  }
+
+  @Get('owners')
+  listOwners() {
+    return this.admin.listOwners();
+  }
+
   @Get('users')
-  listUsers() {
-    return this.admin.listUsers();
+  listUsers(@Query() query: AdminUsersQueryDto) {
+    return this.admin.listUsers(query.search);
+  }
+
+  @Get('users/:userId')
+  getUser(
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.admin.getUser(userId);
   }
 
   @Patch('users/:userId/status')
@@ -58,9 +77,10 @@ export class AdminController {
 
   @Patch('complaints/:complaintId')
   updateComplaint(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('complaintId', ParseUUIDPipe) complaintId: string,
     @Body() input: UpdateComplaintDto,
   ) {
-    return this.admin.updateComplaint(complaintId, input);
+    return this.admin.updateComplaint(user.userId, complaintId, input);
   }
 }

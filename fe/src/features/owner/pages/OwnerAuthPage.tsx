@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { login, logout } from '../../auth/auth.api'
 import { FormField, Notice } from '../components/ui'
-import { getOwnerProfile, registerOwner, type OwnerProfile } from '../owner.api'
+import { registerOwner, type OwnerProfile } from '../owner.api'
 import { errorMessage } from '../owner.format'
 
 const PHONE_PATTERN = /^(0|\+84)\d{9,10}$/
@@ -14,35 +13,8 @@ export function OwnerAuthPage({
   message?: string
   onSignedIn: (profile: OwnerProfile) => void
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
   const [error, setError] = useState(message ?? '')
   const [submitting, setSubmitting] = useState(false)
-
-  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const email = String(form.get('email')).trim()
-    const password = String(form.get('password'))
-    if (!EMAIL_PATTERN.test(email) || password.length < 8) {
-      setError('Vui lòng nhập email hợp lệ và mật khẩu từ 8 ký tự.')
-      return
-    }
-    setSubmitting(true)
-    setError('')
-    try {
-      const session = await login({ email, password })
-      if (!session.user.roles.includes('OWNER')) {
-        logout()
-        setError('Tài khoản này không phải tài khoản chủ sân. Hãy đăng ký chủ sân.')
-        return
-      }
-      onSignedIn(await getOwnerProfile())
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setSubmitting(false)
-    }
-  }
 
   const submitRegister = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -103,78 +75,43 @@ export function OwnerAuthPage({
       </div>
 
       <div className="owner-auth-card">
-        <div className="owner-tabs" role="tablist">
-          <button
-            role="tab"
-            aria-selected={mode === 'login'}
-            className={mode === 'login' ? 'is-active' : ''}
-            onClick={() => {
-              setMode('login')
-              setError('')
-            }}
-          >
-            Đăng nhập
-          </button>
-          <button
-            role="tab"
-            aria-selected={mode === 'register'}
-            className={mode === 'register' ? 'is-active' : ''}
-            onClick={() => {
-              setMode('register')
-              setError('')
-            }}
-          >
-            Đăng ký chủ sân
-          </button>
-        </div>
-
+        <h2>Đăng ký chủ sân</h2>
+        <p className="owner-field-hint">
+          Đã có tài khoản? <a href="/login">Đăng nhập tại đây</a>
+        </p>
         <Notice>{error}</Notice>
 
-        {mode === 'login' ? (
-          <form className="owner-form" onSubmit={submitLogin} noValidate>
-            <FormField label="Email" wide>
-              <input name="email" type="email" autoComplete="email" required />
-            </FormField>
-            <FormField label="Mật khẩu" wide>
-              <input name="password" type="password" autoComplete="current-password" required />
-            </FormField>
-            <button className="owner-button owner-button--primary owner-field--wide" disabled={submitting}>
-              {submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
-            </button>
-          </form>
-        ) : (
-          <form className="owner-form" onSubmit={submitRegister} noValidate>
-            <p className="owner-form-section owner-field--wide">Tài khoản</p>
-            <FormField label="Họ tên">
-              <input name="name" autoComplete="name" required />
-            </FormField>
-            <FormField label="Email">
-              <input name="email" type="email" autoComplete="email" required />
-            </FormField>
-            <FormField label="Mật khẩu" hint="Tối thiểu 8 ký tự">
-              <input name="password" type="password" autoComplete="new-password" required />
-            </FormField>
-            <FormField label="Nhập lại mật khẩu">
-              <input name="confirm" type="password" autoComplete="new-password" required />
-            </FormField>
-            <p className="owner-form-section owner-field--wide">Thông tin kinh doanh</p>
-            <FormField label="Tên cơ sở / doanh nghiệp" wide>
-              <input name="businessName" required />
-            </FormField>
-            <FormField label="Số điện thoại">
-              <input name="phone" type="tel" autoComplete="tel" placeholder="0912345678" required />
-            </FormField>
-            <FormField label="Địa chỉ">
-              <input name="address" autoComplete="street-address" required />
-            </FormField>
-            <p className="owner-field-hint owner-field--wide">
-              Sau khi đăng ký, quản trị viên sẽ duyệt hồ sơ trước khi bạn có thể đăng sân.
-            </p>
-            <button className="owner-button owner-button--primary owner-field--wide" disabled={submitting}>
-              {submitting ? 'Đang gửi…' : 'Gửi đăng ký'}
-            </button>
-          </form>
-        )}
+        <form className="owner-form" onSubmit={submitRegister} noValidate>
+          <p className="owner-form-section owner-field--wide">Tài khoản</p>
+          <FormField label="Họ tên">
+            <input name="name" autoComplete="name" required />
+          </FormField>
+          <FormField label="Email">
+            <input name="email" type="email" autoComplete="email" required />
+          </FormField>
+          <FormField label="Mật khẩu" hint="Tối thiểu 8 ký tự">
+            <input name="password" type="password" autoComplete="new-password" required />
+          </FormField>
+          <FormField label="Nhập lại mật khẩu">
+            <input name="confirm" type="password" autoComplete="new-password" required />
+          </FormField>
+          <p className="owner-form-section owner-field--wide">Thông tin kinh doanh</p>
+          <FormField label="Tên cơ sở / doanh nghiệp" wide>
+            <input name="businessName" required />
+          </FormField>
+          <FormField label="Số điện thoại">
+            <input name="phone" type="tel" autoComplete="tel" placeholder="0912345678" required />
+          </FormField>
+          <FormField label="Địa chỉ">
+            <input name="address" autoComplete="street-address" required />
+          </FormField>
+          <p className="owner-field-hint owner-field--wide">
+            Sau khi đăng ký, quản trị viên sẽ duyệt hồ sơ trước khi bạn có thể đăng sân.
+          </p>
+          <button className="owner-button owner-button--primary owner-field--wide" disabled={submitting}>
+            {submitting ? 'Đang gửi…' : 'Gửi đăng ký'}
+          </button>
+        </form>
       </div>
     </div>
   )

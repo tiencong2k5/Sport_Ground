@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { getCurrentUser, logout, type CurrentUser } from './auth.api'
+import { ApiError } from '../../lib/api'
+import { getCurrentUser, getRoleHome, logout, type CurrentUser } from './auth.api'
+import CustomerPortal from './CustomerPortal'
 import { RoleLoginPage } from './RoleLoginPage'
 import './portal.css'
 
@@ -8,41 +10,52 @@ export default function CustomerApp() {
   const [checking, setChecking] = useState(
     () => Boolean(sessionStorage.getItem('accessToken')),
   )
+  const [redirecting, setRedirecting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!sessionStorage.getItem('accessToken')) {
       return
     }
     getCurrentUser()
-      .then((current) => setUser(current))
-      .catch(() => {
-        logout()
+      .then((current) => {
+        if (!current.roles.includes('CUSTOMER')) {
+          setRedirecting(true)
+          window.location.replace(getRoleHome(current.roles))
+          return
+        }
+        setUser(current)
+      })
+      .catch((caught: unknown) => {
+        if (caught instanceof ApiError && (caught.status === 401 || caught.status === 403)) {
+          logout()
+          return
+        }
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : 'Không thể xác minh phiên đăng nhập.',
+        )
       })
       .finally(() => setChecking(false))
   }, [])
 
-  if (checking) return <div className="portal-loading">Đang kiểm tra phiên đăng nhập…</div>
-  if (!user || !user.roles.includes('CUSTOMER')) {
-    return <RoleLoginPage initialRole="CUSTOMER" />
+  if (checking || redirecting) return <div className="portal-loading">Đang kiểm tra phiên đăng nhập…</div>
+  if (error) {
+    return (
+      <main className="portal-page">
+        <section className="portal-card">
+          <p className="portal-error" role="alert">{error}</p>
+          <button className="portal-submit" onClick={() => window.location.reload()}>
+            Thử lại
+          </button>
+        </section>
+      </main>
+    )
+  }
+  if (!user) {
+    return <RoleLoginPage />
   }
 
-  return (
-    <main className="portal-page">
-      <section className="portal-card portal-welcome">
-        <p className="portal-eyebrow">KHU VỰC KHÁCH HÀNG</p>
-        <h1>Xin chào!</h1>
-        <p>Đã đăng nhập bằng tài khoản <strong>{user.email}</strong>.</p>
-        <p>Các chức năng tìm sân và quản lý lịch đặt sẽ xuất hiện tại đây.</p>
-        <button
-          className="portal-submit"
-          onClick={() => {
-            logout()
-            setUser(null)
-          }}
-        >
-          Đăng xuất
-        </button>
-      </section>
-    </main>
-  )
+  return <CustomerPortal />
 }

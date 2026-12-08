@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { BookingActions } from '../components/BookingActions'
 import { BookingStatusBadge, Card, Empty, FormField, Loading, Notice, PageHeader } from '../components/ui'
+import { ScheduleGrid } from '../../schedule/ScheduleGrid'
 import {
   getFieldSchedule,
   getOwnerBookings,
   getVenue,
   getVenueSchedule,
   getVenues,
-  type DaySchedule,
   type Slot,
 } from '../owner.api'
 import {
@@ -68,6 +68,25 @@ export function SchedulePage() {
     ? (dayBookings.data?.items.find((booking) => booking.id === selected.slot.bookingId) ??
       weekSchedule.data?.bookings.find((booking) => booking.id === selected.slot.bookingId))
     : undefined
+
+  const dayRows = daySchedule.data?.fields.map(({ field, day }) => ({
+    key: field.id,
+    label: field.name,
+    sublabel: field.sportType,
+    day,
+  })) ?? []
+  const dayColumns = [...new Set(dayRows.flatMap((row) => row.day.slots.map((slot) => slot.startMinute)))]
+    .sort((a, b) => a - b)
+  const weekFieldName = weekSchedule.data?.field.name ?? ''
+  const weekRows = weekSchedule.data?.days.map((day) => ({
+    key: day.date,
+    label: DAY_SHORT[day.dayOfWeek],
+    sublabel: formatDate(day.date).slice(0, 5),
+    fieldName: weekFieldName,
+    day,
+  })) ?? []
+  const weekColumns = [...new Set(weekRows.flatMap((row) => row.day.slots.map((slot) => slot.startMinute)))]
+    .sort((a, b) => a - b)
 
   const step = mode === 'day' ? 1 : 7
 
@@ -144,17 +163,36 @@ export function SchedulePage() {
                   !daySchedule.error && <Loading />
                 ) : daySchedule.data.fields.length === 0 ? (
                   <Empty>Cụm sân chưa có sân con.</Empty>
+                ) : dayColumns.length === 0 ? (
+                  <Empty>Sân nghỉ trong ngày này.</Empty>
                 ) : (
-                  <ScheduleGrid
-                    caption={`${DAY_NAMES[daySchedule.data.fields[0].day.dayOfWeek]}, ${formatDate(date)}`}
-                    rows={daySchedule.data.fields.map(({ field, day }) => ({
-                      key: field.id,
-                      label: field.name,
-                      sublabel: field.sportType,
-                      day,
-                    }))}
-                    onSelect={(slot, fieldName) => setSelected({ slot, fieldName })}
-                  />
+                  <div className="owner-table-wrap">
+                    <ScheduleGrid
+                      className="owner-grid"
+                      caption={`${DAY_NAMES[daySchedule.data.fields[0].day.dayOfWeek]}, ${formatDate(date)}`}
+                      rows={dayRows}
+                      columns={dayColumns}
+                      getRowKey={(row) => row.key}
+                      getColumnKey={(minute) => String(minute)}
+                      renderRowHeader={(row) => <>{row.label}<span>{row.sublabel}</span></>}
+                      renderColumnHeader={(minute) => minuteToTime(minute)}
+                      getCell={(row, minute) =>
+                        row.day.slots.find((slot) => slot.startMinute === minute)
+                      }
+                      renderCell={(slot, row) => (
+                        <button
+                          className={`owner-slot owner-slot--${slot.status}`}
+                          title={`${slot.label} · ${SLOT_STATUS_LABEL[slot.status]} · ${formatMoney(slot.price)}`}
+                          onClick={() => setSelected({ slot, fieldName: row.label })}
+                        >
+                          {slot.status === 'available' || slot.status === 'past'
+                            ? slot.price === null ? '—' : formatMoneyShort(slot.price)
+                            : SLOT_STATUS_LABEL[slot.status]}
+                        </button>
+                      )}
+                      renderEmptyCell={(row) => row.day.isClosed ? 'Nghỉ' : null}
+                    />
+                  </div>
                 )}
               </>
             ) : (
@@ -164,17 +202,36 @@ export function SchedulePage() {
                   <Empty>Cụm sân chưa có sân con.</Empty>
                 ) : !weekSchedule.data ? (
                   !weekSchedule.error && <Loading />
+                ) : weekColumns.length === 0 ? (
+                  <Empty>Sân nghỉ trong tuần này.</Empty>
                 ) : (
-                  <ScheduleGrid
-                    caption={`${weekSchedule.data.field.name} · tuần ${formatDate(weekStart)} – ${formatDate(addDays(weekStart, 6))}`}
-                    rows={weekSchedule.data.days.map((day) => ({
-                      key: day.date,
-                      label: DAY_SHORT[day.dayOfWeek],
-                      sublabel: formatDate(day.date).slice(0, 5),
-                      day,
-                    }))}
-                    onSelect={(slot) => setSelected({ slot, fieldName: weekSchedule.data?.field.name ?? '' })}
-                  />
+                  <div className="owner-table-wrap">
+                    <ScheduleGrid
+                      className="owner-grid"
+                      caption={`${weekSchedule.data.field.name} · tuần ${formatDate(weekStart)} – ${formatDate(addDays(weekStart, 6))}`}
+                      rows={weekRows}
+                      columns={weekColumns}
+                      getRowKey={(row) => row.key}
+                      getColumnKey={(minute) => String(minute)}
+                      renderRowHeader={(row) => <>{row.label}<span>{row.sublabel}</span></>}
+                      renderColumnHeader={(minute) => minuteToTime(minute)}
+                      getCell={(row, minute) =>
+                        row.day.slots.find((slot) => slot.startMinute === minute)
+                      }
+                      renderCell={(slot, row) => (
+                        <button
+                          className={`owner-slot owner-slot--${slot.status}`}
+                          title={`${slot.label} · ${SLOT_STATUS_LABEL[slot.status]} · ${formatMoney(slot.price)}`}
+                          onClick={() => setSelected({ slot, fieldName: row.fieldName })}
+                        >
+                          {slot.status === 'available' || slot.status === 'past'
+                            ? slot.price === null ? '—' : formatMoneyShort(slot.price)
+                            : SLOT_STATUS_LABEL[slot.status]}
+                        </button>
+                      )}
+                      renderEmptyCell={(row) => row.day.isClosed ? 'Nghỉ' : null}
+                    />
+                  </div>
                 )}
               </>
             )}
@@ -199,6 +256,7 @@ export function SchedulePage() {
                   <p>
                     Khách: <strong>{selectedBooking.user.name}</strong> ({selectedBooking.user.email})
                   </p>
+                  {selectedBooking.user.phone && <p>Điện thoại: {selectedBooking.user.phone}</p>}
                   <p>
                     Đơn: {formatRange(selectedBooking.startAt, selectedBooking.endAt)} ·{' '}
                     {formatMoney(selectedBooking.totalPrice)} · <BookingStatusBadge status={selectedBooking.status} />
@@ -213,7 +271,6 @@ export function SchedulePage() {
     </>
   )
 }
-
 function Legend() {
   return (
     <div className="owner-legend">
@@ -222,71 +279,6 @@ function Legend() {
           <i className={`owner-slot owner-slot--${status}`} /> {SLOT_STATUS_LABEL[status]}
         </span>
       ))}
-    </div>
-  )
-}
-
-function ScheduleGrid({
-  caption,
-  rows,
-  onSelect,
-}: {
-  caption: string
-  rows: { key: string; label: string; sublabel: string; day: DaySchedule }[]
-  onSelect: (slot: Slot, rowLabel: string) => void
-}) {
-  // Các cột là hợp của mọi giờ bắt đầu khung (các ngày có thể có giờ mở cửa khác nhau).
-  const columns = [...new Set(rows.flatMap((row) => row.day.slots.map((slot) => slot.startMinute)))].sort((a, b) => a - b)
-  if (columns.length === 0) return <Empty>Sân nghỉ trong khoảng thời gian này.</Empty>
-
-  return (
-    <div className="owner-table-wrap">
-      <table className="owner-grid">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col" />
-            {columns.map((minute) => (
-              <th key={minute} scope="col">
-                {minuteToTime(minute)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <th scope="row">
-                {row.label}
-                <span>{row.sublabel}</span>
-              </th>
-              {row.day.isClosed ? (
-                <td colSpan={columns.length} className="owner-grid-closed">
-                  Nghỉ
-                </td>
-              ) : (
-                columns.map((minute) => {
-                  const slot = row.day.slots.find((item) => item.startMinute === minute)
-                  if (!slot) return <td key={minute} className="owner-grid-empty" />
-                  return (
-                    <td key={minute}>
-                      <button
-                        className={`owner-slot owner-slot--${slot.status}`}
-                        title={`${slot.label} · ${SLOT_STATUS_LABEL[slot.status]} · ${formatMoney(slot.price)}`}
-                        onClick={() => onSelect(slot, row.label)}
-                      >
-                        {slot.status === 'available' || slot.status === 'past'
-                          ? slot.price === null ? '—' : formatMoneyShort(slot.price)
-                          : SLOT_STATUS_LABEL[slot.status]}
-                      </button>
-                    </td>
-                  )
-                })
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   )
 }

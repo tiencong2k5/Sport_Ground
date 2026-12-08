@@ -7,6 +7,8 @@ import { UsersService } from '../users/users.service';
 export interface AuthenticatedUser {
   userId: string;
   email: string;
+  name: string;
+  phone: string | null;
   roles: string[];
 }
 
@@ -39,6 +41,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return {
       userId: user.id,
       email: user.email,
+      name: user.name,
+      phone: user.phone,
       roles: user.roles.map(({ role }) => role.name),
     };
   }

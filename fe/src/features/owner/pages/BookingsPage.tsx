@@ -106,6 +106,9 @@ export function BookingsPage() {
                     <td>
                       {booking.user.name}
                       <span className="owner-muted owner-block">{booking.user.email}</span>
+                      {booking.user.phone && (
+                        <span className="owner-muted owner-block">{booking.user.phone}</span>
+                      )}
                     </td>
                     <td>{formatMoney(booking.totalPrice)}</td>
                     <td>

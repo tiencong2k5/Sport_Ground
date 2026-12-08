@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { SearchFieldsDto } from './dto/search-fields.dto';
 import { FieldsService } from './fields.service';
 
@@ -19,6 +20,14 @@ export class FieldsController {
   @Get('filters')
   getFilterOptions() {
     return this.fields.getFilterOptions();
+  }
+
+  @Get(':id/availability')
+  getAvailability(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query() query: AvailabilityQueryDto,
+  ) {
+    return this.fields.getAvailability(id, query);
   }
 
   @Get(':id')

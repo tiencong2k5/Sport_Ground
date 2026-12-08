@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../lib/api'
-import { logout } from '../auth/auth.api'
+import { getCurrentUser, getRoleHome, logout } from '../auth/auth.api'
+import { RoleLoginPage } from '../auth/RoleLoginPage'
 import { getOwnerProfile, type OwnerProfile } from './owner.api'
-import { navigate, useHashPath } from './navigation'
+import { useHashPath } from './navigation'
 import { errorMessage } from './owner.format'
 import { BookingsPage } from './pages/BookingsPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -38,15 +39,22 @@ export default function OwnerApp() {
 
   useEffect(() => {
     if (session.state !== 'checking') return
-    getOwnerProfile()
-      .then((profile) => setSession({ state: 'ready', profile }))
+    getCurrentUser()
+      .then(async (user) => {
+        if (!user.roles.includes('OWNER')) {
+          window.location.replace(getRoleHome(user.roles))
+          return
+        }
+        const profile = await getOwnerProfile()
+        setSession({ state: 'ready', profile })
+      })
       .catch((error: unknown) => {
-        logout()
+        if (error instanceof ApiError && error.status === 401) logout()
         setSession({
           state: 'anonymous',
           message:
-            error instanceof ApiError && (error.status === 401 || error.status === 403)
-              ? 'Phiên đăng nhập hết hạn hoặc tài khoản không phải chủ sân.'
+            error instanceof ApiError && error.status === 401
+              ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
               : errorMessage(error),
         })
       })
@@ -54,14 +62,16 @@ export default function OwnerApp() {
 
   const signOut = () => {
     logout()
-    setSession({ state: 'anonymous' })
-    navigate('/')
+    window.location.assign('/login')
   }
 
   if (session.state === 'checking') {
     return <div className="owner-center">Đang tải…</div>
   }
   if (session.state === 'anonymous') {
+    if (new URLSearchParams(window.location.search).get('register') !== '1') {
+      return <RoleLoginPage message={session.message} />
+    }
     return (
       <OwnerAuthPage
         message={session.message}
