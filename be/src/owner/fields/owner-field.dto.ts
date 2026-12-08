@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -39,6 +40,10 @@ export class CreateOwnerFieldDto {
   @Min(0)
   @Max(100_000_000)
   pricePerHour: number;
+
+  @IsOptional()
+  @IsIn([30, 60, 90, 120])
+  slotDuration?: number;
 }
 
 export class UpdateOwnerFieldDto {
@@ -71,4 +76,8 @@ export class UpdateOwnerFieldDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsIn([30, 60, 90, 120])
+  slotDuration?: number;
 }

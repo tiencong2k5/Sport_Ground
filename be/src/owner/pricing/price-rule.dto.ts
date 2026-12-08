@@ -3,44 +3,59 @@ import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
-  IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
-import { DayType } from '../../generated/prisma/client';
+
+const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class PriceRuleDto {
-  @IsEnum(DayType)
-  dayType: DayType;
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(150)
+  name: string;
 
+  @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(0)
-  @Max(24 * 60)
-  startMinute: number;
+  @Max(6)
+  dayOfWeek?: number;
 
-  @IsInt()
-  @Min(0)
-  @Max(24 * 60)
-  endMinute: number;
+  @Matches(timePattern)
+  startTime: string;
 
+  @Matches(timePattern)
+  endTime: string;
+
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(100_000_000)
   pricePerHour: number;
 
-  /** Ví dụ: "Giờ vàng", "Sáng sớm" */
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() || undefined : value,
-  )
-  @IsString()
-  @MaxLength(40)
-  label?: string;
+  @IsDateString()
+  effectiveFrom?: string;
+
+  @IsOptional()
+  @IsDateString()
+  effectiveTo?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  priority?: number;
 }
 
 export class SetPriceRulesDto {

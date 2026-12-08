@@ -43,5 +43,8 @@ export class RegisterOwnerDto extends OwnerBusinessDto {
   @IsString()
   @MinLength(8)
   @MaxLength(72)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, {
+    message: 'Mật khẩu phải có chữ thường, chữ hoa và chữ số',
+  })
   password: string;
 }

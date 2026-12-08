@@ -6,7 +6,7 @@ export interface SportField {
   sportType: string
   location: string
   description: string | null
-  pricePerHour: number
+  pricePerHour: number | null
   isActive: boolean
 }
 

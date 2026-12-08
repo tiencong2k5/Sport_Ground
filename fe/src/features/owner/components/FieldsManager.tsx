@@ -134,6 +134,7 @@ function FieldForm({
       sportType: String(form.get('sportType')).trim(),
       description: String(form.get('description')).trim() || undefined,
       pricePerHour: Number(form.get('pricePerHour')),
+      slotDuration: Number(form.get('slotDuration')),
     }
     if (!input.name) return setError('Nhập tên sân.')
     if (input.sportType.length < 2) return setError('Chọn hoặc nhập môn thể thao.')
@@ -165,6 +166,13 @@ function FieldForm({
       </FormField>
       <FormField label="Giá mặc định (đ/giờ)" hint="Dùng khi khung giờ không thuộc bảng giá nào">
         <input name="pricePerHour" type="number" min={0} step={10000} defaultValue={field?.pricePerHour ?? 300000} />
+      </FormField>
+      <FormField label="Độ dài khung giờ">
+        <select name="slotDuration" defaultValue={field?.slotDuration ?? 60}>
+          {[30, 60, 90, 120].map((minutes) => (
+            <option key={minutes} value={minutes}>{minutes} phút</option>
+          ))}
+        </select>
       </FormField>
       <FormField label="Mô tả">
         <input name="description" defaultValue={field?.description ?? ''} placeholder="Cỏ nhân tạo, có mái che…" />

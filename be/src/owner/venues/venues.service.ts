@@ -3,10 +3,17 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
-import { BookingStatus } from '../../generated/prisma/client';
+import { randomUUID } from 'node:crypto';
+import { BookingStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OwnershipService } from '../common/ownership.service';
 import { formatMinute } from '../common/vn-time';
+import {
+  ownerFieldInclude,
+  OwnerFieldRecord,
+  toOperatingHours,
+  toOwnerField,
+} from '../common/owner-response';
 import {
   CreateVenueDto,
   OperatingHourDto,
@@ -14,10 +21,19 @@ import {
   UpdateVenueDto,
 } from './venue.dto';
 
-/** Giờ mặc định khi tạo cụm sân mới: 06:00 – 22:00 mọi ngày. */
 const DEFAULT_OPEN = 6 * 60;
 const DEFAULT_CLOSE = 22 * 60;
+const DEFAULT_SLOT_MINUTES = 60;
 const TIME_STEP = 30;
+const venueInclude = {
+  fields: {
+    include: ownerFieldInclude,
+    orderBy: { name: 'asc' as const },
+  },
+  _count: { select: { fields: true } },
+} satisfies Prisma.CourtComplexInclude;
+
+type VenueRecord = Prisma.CourtComplexGetPayload<{ include: typeof venueInclude }>;
 
 @Injectable()
 export class VenuesService {
@@ -26,115 +42,115 @@ export class VenuesService {
     private readonly ownership: OwnershipService,
   ) {}
 
-  findMine(ownerId: string) {
-    return this.prisma.venue.findMany({
+  async findMine(ownerId: string) {
+    const venues = await this.prisma.courtComplex.findMany({
       where: { ownerId },
-      include: {
-        hours: { orderBy: { dayOfWeek: 'asc' } },
-        _count: { select: { fields: true } },
-      },
+      include: venueInclude,
       orderBy: { createdAt: 'desc' },
     });
+    return venues.map((venue) => this.toVenue(venue));
   }
 
   async findOne(ownerId: string, venueId: string) {
     await this.ownership.getOwnedVenue(ownerId, venueId);
-    return this.prisma.venue.findUniqueOrThrow({
+    const venue = await this.prisma.courtComplex.findUniqueOrThrow({
       where: { id: venueId },
-      include: {
-        hours: { orderBy: { dayOfWeek: 'asc' } },
-        fields: { orderBy: { name: 'asc' } },
-      },
+      include: venueInclude,
     });
+    return this.toVenue(venue);
   }
 
-  create(ownerId: string, input: CreateVenueDto) {
-    return this.prisma.venue.create({
+  async create(ownerId: string, input: CreateVenueDto) {
+    const now = new Date();
+    const venue = await this.prisma.courtComplex.create({
       data: {
+        id: randomUUID(),
         ownerId,
         name: input.name,
         address: input.address,
         district: input.district,
-        city: input.city,
+        province: input.city,
         phone: input.phone,
         description: input.description,
-        imageUrls: input.imageUrls ?? [],
-        slotMinutes: input.slotMinutes ?? 60,
-        hours: {
-          create: Array.from({ length: 7 }, (_, dayOfWeek) => ({
-            dayOfWeek,
-            openMinute: DEFAULT_OPEN,
-            closeMinute: DEFAULT_CLOSE,
-            isClosed: false,
-          })),
-        },
+        status: 'ACTIVE',
+        createdAt: now,
+        updatedAt: now,
       },
-      include: { hours: { orderBy: { dayOfWeek: 'asc' } } },
+      include: venueInclude,
     });
+    return this.toVenue(venue);
   }
 
   async update(ownerId: string, venueId: string, input: UpdateVenueDto) {
-    const venue = await this.ownership.getOwnedVenue(ownerId, venueId);
-
-    if (input.slotMinutes !== undefined && input.slotMinutes !== venue.slotMinutes) {
-      const hours = await this.prisma.venueOperatingHour.findMany({
-        where: { venueId },
-      });
-      this.validateHours(hours, input.slotMinutes);
-    }
-
-    const updated = await this.prisma.venue.update({
+    await this.ownership.getOwnedVenue(ownerId, venueId);
+    const { city, isActive, ...data } = input;
+    await this.prisma.courtComplex.update({
       where: { id: venueId },
-      data: input,
-      include: { hours: { orderBy: { dayOfWeek: 'asc' } } },
+      data: {
+        ...data,
+        ...(city !== undefined ? { province: city } : {}),
+        ...(isActive !== undefined ? { status: isActive ? 'ACTIVE' : 'INACTIVE' } : {}),
+      },
     });
-
-    // Đổi địa chỉ thì cập nhật luôn `location` của các sân con (mục 1 đang hiển thị trường này).
-    if (input.address || input.district || input.city) {
-      await this.prisma.sportField.updateMany({
-        where: { venueId },
-        data: { location: this.locationOf(updated) },
-      });
-    }
-    return updated;
+    return this.findOne(ownerId, venueId);
   }
 
   async setHours(ownerId: string, venueId: string, input: SetOperatingHoursDto) {
-    const venue = await this.ownership.getOwnedVenue(ownerId, venueId);
+    await this.ownership.getOwnedVenue(ownerId, venueId);
     const days = new Set(input.days.map((day) => day.dayOfWeek));
     if (days.size !== 7) {
       throw new BadRequestException('Cần khai báo đủ 7 ngày, mỗi ngày một lần');
     }
-    this.validateHours(input.days, venue.slotMinutes);
 
-    await this.prisma.$transaction(
-      input.days.map((day) =>
-        this.prisma.venueOperatingHour.upsert({
-          where: { venueId_dayOfWeek: { venueId, dayOfWeek: day.dayOfWeek } },
-          create: { venueId, ...day },
-          update: {
-            openMinute: day.openMinute,
-            closeMinute: day.closeMinute,
-            isClosed: day.isClosed,
-          },
-        }),
-      ),
-    );
-    return this.prisma.venueOperatingHour.findMany({
-      where: { venueId },
-      orderBy: { dayOfWeek: 'asc' },
+    const fields = await this.prisma.sportField.findMany({
+      where: { complexId: venueId },
+      include: { operatingHours: { take: 1 } },
     });
+    for (const field of fields) {
+      this.validateHours(input.days, field.operatingHours[0]?.slotDuration ?? DEFAULT_SLOT_MINUTES);
+    }
+
+    const fieldIds = fields.map(({ id }) => id);
+    if (!fieldIds.length) return [];
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.operatingHour.deleteMany({ where: { fieldId: { in: fieldIds } } });
+      await transaction.operatingHour.createMany({
+        data: fields.flatMap((field) => {
+          const slotDuration =
+            field.operatingHours[0]?.slotDuration ?? DEFAULT_SLOT_MINUTES;
+          return input.days.map((day) => ({
+            id: randomUUID(),
+            fieldId: field.id,
+            dayOfWeek: day.dayOfWeek,
+            openTime: this.minuteToTime(day.openMinute),
+            closeTime: this.minuteToTime(day.closeMinute),
+            slotDuration,
+            isClosed: day.isClosed,
+          }));
+        }),
+      });
+    });
+    const firstFieldId = fieldIds[0];
+    const hours = await this.prisma.operatingHour.findMany({
+      where: { fieldId: firstFieldId },
+      orderBy: [{ fieldId: 'asc' }, { dayOfWeek: 'asc' }],
+    });
+    return hours.map((hour) => ({
+      dayOfWeek: hour.dayOfWeek,
+      openMinute: hour.openTime.getUTCHours() * 60 + hour.openTime.getUTCMinutes(),
+      closeMinute:
+        hour.closeTime.getUTCHours() === 0 && hour.closeTime.getUTCMinutes() === 0
+          ? 24 * 60
+          : hour.closeTime.getUTCHours() * 60 + hour.closeTime.getUTCMinutes(),
+      isClosed: hour.isClosed,
+    }));
   }
 
-  /**
-   * Xóa cụm sân. Không cho xóa khi còn đơn sắp tới đang chờ/đã xác nhận.
-   * Nếu đã từng có đơn (cần giữ lịch sử, doanh thu) thì chỉ ngừng hoạt động.
-   */
   async remove(ownerId: string, venueId: string) {
     await this.ownership.getOwnedVenue(ownerId, venueId);
     const upcoming = await this.prisma.booking.count({
       where: {
-        field: { venueId },
+        field: { complexId: venueId },
         status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
         endAt: { gt: new Date() },
       },
@@ -145,29 +161,56 @@ export class VenuesService {
       );
     }
 
-    const hasHistory = await this.prisma.booking.count({
-      where: { field: { venueId } },
-    });
-    if (hasHistory > 0) {
-      await this.prisma.$transaction([
-        this.prisma.sportField.updateMany({
-          where: { venueId },
-          data: { isActive: false },
-        }),
-        this.prisma.venue.update({
-          where: { id: venueId },
-          data: { isActive: false },
-        }),
-      ]);
-      return { deleted: false, deactivated: true };
-    }
-
-    await this.prisma.venue.delete({ where: { id: venueId } });
-    return { deleted: true, deactivated: false };
+    await this.prisma.$transaction([
+      this.prisma.sportField.updateMany({
+        where: { complexId: venueId },
+        data: { isActive: false },
+      }),
+      this.prisma.courtComplex.update({
+        where: { id: venueId },
+        data: { status: 'INACTIVE', updatedAt: new Date() },
+      }),
+    ]);
+    return { deleted: false, deactivated: true };
   }
 
-  locationOf(venue: { address: string; district: string; city: string }) {
-    return `${venue.address}, ${venue.district}, ${venue.city}`;
+  locationOf(venue: { address: string; district: string | null; province: string | null }) {
+    return [venue.address, venue.district, venue.province].filter(Boolean).join(', ');
+  }
+
+  private toVenue(venue: VenueRecord) {
+    const firstField = venue.fields[0];
+    const operatingHours = firstField
+      ? toOperatingHours(firstField.operatingHours)
+      : Array.from({ length: 7 }, (_, dayOfWeek) => ({
+          dayOfWeek,
+          openMinute: DEFAULT_OPEN,
+          closeMinute: DEFAULT_CLOSE,
+          isClosed: false,
+          slotDuration: DEFAULT_SLOT_MINUTES,
+        }));
+    return {
+      id: venue.id,
+      name: venue.name,
+      address: venue.address,
+      district: venue.district ?? '',
+      city: venue.province ?? '',
+      phone: venue.phone,
+      description: venue.description,
+      imageUrls: [],
+      slotMinutes: operatingHours[0]?.slotDuration ?? DEFAULT_SLOT_MINUTES,
+      isActive: venue.status === 'ACTIVE',
+      status: venue.status,
+      hours: operatingHours,
+      _count: venue._count,
+      fields: venue.fields.map((field: OwnerFieldRecord) => toOwnerField(field)),
+    };
+  }
+
+  private minuteToTime(minute: number) {
+    const date = new Date(0);
+    date.setUTCHours(Math.floor(minute / 60), minute % 60, 0, 0);
+    return date;
   }
 
   private validateHours(

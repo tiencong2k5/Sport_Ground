@@ -8,9 +8,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
   private readonly pool: Pool;
 
   constructor() {
-    const connectionString = process.env.DATABASE_URL;
+    const connectionString =
+      process.env.DATABASE_URL ?? process.env.DATABASE_URL_POOLED;
     if (!connectionString) {
-      throw new Error('DATABASE_URL is required');
+      throw new Error('DATABASE_URL or DATABASE_URL_POOLED is required');
     }
     const pool = new Pool({ connectionString });
     super({ adapter: new PrismaPg(pool) });

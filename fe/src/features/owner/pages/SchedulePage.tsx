@@ -217,7 +217,7 @@ export function SchedulePage() {
 function Legend() {
   return (
     <div className="owner-legend">
-      {(['available', 'pending', 'booked', 'blocked', 'past'] as const).map((status) => (
+      {(['available', 'pending', 'booked', 'held', 'blocked', 'past'] as const).map((status) => (
         <span key={status}>
           <i className={`owner-slot owner-slot--${status}`} /> {SLOT_STATUS_LABEL[status]}
         </span>
@@ -275,7 +275,9 @@ function ScheduleGrid({
                         title={`${slot.label} · ${SLOT_STATUS_LABEL[slot.status]} · ${formatMoney(slot.price)}`}
                         onClick={() => onSelect(slot, row.label)}
                       >
-                        {slot.status === 'available' || slot.status === 'past' ? formatMoneyShort(slot.price) : SLOT_STATUS_LABEL[slot.status]}
+                        {slot.status === 'available' || slot.status === 'past'
+                          ? slot.price === null ? '—' : formatMoneyShort(slot.price)
+                          : SLOT_STATUS_LABEL[slot.status]}
                       </button>
                     </td>
                   )

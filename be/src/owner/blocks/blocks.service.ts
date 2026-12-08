@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { BookingStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ACTIVE_BOOKING_STATUSES } from '../availability/availability.service';
@@ -23,7 +24,7 @@ export class BlocksService {
 
   async findByField(ownerId: string, fieldId: string, query: DateRangeQueryDto) {
     await this.ownership.getOwnedField(ownerId, fieldId);
-    return this.prisma.fieldBlock.findMany({
+    return this.prisma.courtBlock.findMany({
       where: {
         fieldId,
         ...(query.to ? { startAt: { lt: vnDateMinuteToInstant(addDays(query.to, 1), 0) } } : {}),
@@ -76,14 +77,31 @@ export class BlocksService {
               where: { id: { in: conflicts.map((booking) => booking.id) } },
               data: {
                 status: BookingStatus.REJECTED,
-                rejectReason: `Sân bảo trì${input.reason ? `: ${input.reason}` : ''}`,
-                decidedAt: new Date(),
+                cancellationReason: `Sân bảo trì${input.reason ? `: ${input.reason}` : ''}`,
               },
+            });
+            await tx.bookingStatusHistory.createMany({
+              data: conflicts.map((booking) => ({
+                id: randomUUID(),
+                bookingId: booking.id,
+                changedBy: ownerId,
+                oldStatus: booking.status,
+                newStatus: BookingStatus.REJECTED,
+                reason: `Sân bảo trì${input.reason ? `: ${input.reason}` : ''}`,
+              })),
             });
           }
 
-          const block = await tx.fieldBlock.create({
-            data: { fieldId, startAt, endAt, reason: input.reason },
+          const block = await tx.courtBlock.create({
+            data: {
+              id: randomUUID(),
+              fieldId,
+              createdBy: ownerId,
+              startAt,
+              endAt,
+              reason: input.reason,
+              status: 'ACTIVE',
+            },
           });
           return { block, rejectedBookingIds: conflicts.map((booking) => booking.id) };
         },
@@ -98,12 +116,12 @@ export class BlocksService {
   }
 
   async remove(ownerId: string, blockId: string) {
-    const block = await this.prisma.fieldBlock.findFirst({
-      where: { id: blockId, field: { venue: { ownerId } } },
+    const block = await this.prisma.courtBlock.findFirst({
+      where: { id: blockId, field: { complex: { ownerId } } },
       select: { id: true },
     });
     if (!block) throw new NotFoundException('Không tìm thấy lịch bảo trì');
-    await this.prisma.fieldBlock.delete({ where: { id: blockId } });
+    await this.prisma.courtBlock.delete({ where: { id: blockId } });
     return { deleted: true };
   }
 }

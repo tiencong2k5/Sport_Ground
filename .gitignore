@@ -4,6 +4,8 @@ coverage/
 be/src/generated/prisma/
 .env
 .env.*
+.env.local
 !.env.example
 *.log
 .DS_Store
+.neon

@@ -63,6 +63,7 @@ export const BOOKING_STATUS_LABEL: Record<OwnerBookingStatus, string> = {
   CONFIRMED: 'Đã xác nhận',
   REJECTED: 'Đã từ chối',
   CANCELLED: 'Khách hủy',
+  COMPLETED: 'Hoàn tất',
 }
 
 export const SLOT_STATUS_LABEL: Record<SlotStatus, string> = {
@@ -70,6 +71,7 @@ export const SLOT_STATUS_LABEL: Record<SlotStatus, string> = {
   pending: 'Chờ duyệt',
   booked: 'Đã đặt',
   blocked: 'Bảo trì',
+  held: 'Đang giữ chỗ',
   past: 'Đã qua',
 }
 

@@ -10,7 +10,7 @@ export class OwnershipService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getOwnedVenue(ownerId: string, venueId: string) {
-    const venue = await this.prisma.venue.findFirst({
+    const venue = await this.prisma.courtComplex.findFirst({
       where: { id: venueId, ownerId },
     });
     if (!venue) throw new NotFoundException('Không tìm thấy cụm sân');
@@ -19,12 +19,12 @@ export class OwnershipService {
 
   async getOwnedField(ownerId: string, fieldId: string) {
     const field = await this.prisma.sportField.findFirst({
-      where: { id: fieldId, venue: { ownerId } },
-      include: { venue: true },
+      where: { id: fieldId, complex: { ownerId } },
+      include: { complex: true },
     });
-    if (!field || !field.venue) {
+    if (!field || !field.complex) {
       throw new NotFoundException('Không tìm thấy sân');
     }
-    return { ...field, venue: field.venue };
+    return { ...field, venue: field.complex };
   }
 }

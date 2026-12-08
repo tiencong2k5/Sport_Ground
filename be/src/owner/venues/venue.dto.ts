@@ -4,11 +4,9 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsIn,
   IsInt,
   IsOptional,
   IsString,
-  IsUrl,
   Matches,
   Max,
   MaxLength,
@@ -19,8 +17,6 @@ import {
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
-
-export const SLOT_MINUTES_OPTIONS = [30, 60, 90, 120];
 
 export class CreateVenueDto {
   @Transform(trim)
@@ -58,17 +54,6 @@ export class CreateVenueDto {
   @MaxLength(2000)
   description?: string;
 
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(10)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
-  imageUrls?: string[];
-
-  @IsOptional()
-  @IsIn(SLOT_MINUTES_OPTIONS, {
-    message: `slotMinutes phải là một trong ${SLOT_MINUTES_OPTIONS.join(', ')}`,
-  })
-  slotMinutes?: number;
 }
 
 export class UpdateVenueDto {
@@ -112,18 +97,6 @@ export class UpdateVenueDto {
   description?: string;
 
   @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(10)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
-  imageUrls?: string[];
-
-  @IsOptional()
-  @IsIn(SLOT_MINUTES_OPTIONS, {
-    message: `slotMinutes phải là một trong ${SLOT_MINUTES_OPTIONS.join(', ')}`,
-  })
-  slotMinutes?: number;
-
-  @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 }
@@ -136,12 +109,12 @@ export class OperatingHourDto {
 
   @IsInt()
   @Min(0)
-  @Max(24 * 60)
+  @Max(23 * 60 + 59)
   openMinute: number;
 
   @IsInt()
   @Min(0)
-  @Max(24 * 60)
+  @Max(23 * 60 + 59)
   closeMinute: number;
 
   @IsBoolean()

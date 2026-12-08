@@ -7,7 +7,6 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { UserRole } from '../../generated/prisma/client';
 import { CurrentUser } from '../../auth/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { AuthenticatedUser } from '../../auth/jwt.strategy';
@@ -43,7 +42,7 @@ export class OwnerRegistrationController {
   }
 
   private assertOwner(user: AuthenticatedUser) {
-    if (user.role !== UserRole.OWNER) {
+    if (!user.roles.includes('OWNER')) {
       throw new ForbiddenException('Chỉ chủ sân mới được thực hiện thao tác này');
     }
   }

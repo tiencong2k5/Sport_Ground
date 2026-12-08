@@ -1,27 +1,30 @@
-import { DayType } from '../../generated/prisma/client';
+import { BadRequestException } from '@nestjs/common';
 import {
   MINUTES_PER_DAY,
   addDays,
   dayOfWeekOf,
-  isWeekend,
   toVnParts,
 } from '../common/vn-time';
 
 export interface PriceRuleLike {
-  dayType: DayType;
+  dayOfWeek: number | null;
   startMinute: number;
   endMinute: number;
   pricePerHour: number;
-  label: string | null;
+  name: string;
+  priority: number;
+  status: string;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
 }
 
 export interface PriceSegment {
   date: string;
-  dayType: DayType;
+  dayOfWeek: number;
   startMinute: number;
   endMinute: number;
   pricePerHour: number;
-  label: string | null;
+  name: string;
   amount: number;
 }
 
@@ -30,17 +33,7 @@ export interface PriceQuote {
   segments: PriceSegment[];
 }
 
-export function dayTypeOf(dayOfWeek: number): DayType {
-  return isWeekend(dayOfWeek) ? DayType.WEEKEND : DayType.WEEKDAY;
-}
-
-/**
- * Tính tiền cho khoảng [startAt, endAt) theo bảng giá.
- * Khoảng được cắt theo ngày (giờ VN) rồi theo ranh giới các quy tắc giá;
- * đoạn nào không khớp quy tắc nào thì dùng giá mặc định của sân.
- */
 export function calculatePrice(
-  defaultPricePerHour: number,
   rules: PriceRuleLike[],
   startAt: Date,
   endAt: Date,
@@ -53,13 +46,12 @@ export function calculatePrice(
   let date = start.date;
   let fromMinute = start.minute;
 
-  // Duyệt qua từng ngày mà khoảng đặt đi qua.
   while (true) {
     const isLastDay = date === end.date;
     const toMinute = isLastDay ? end.minute : MINUTES_PER_DAY;
     if (toMinute > fromMinute) {
       segments.push(
-        ...priceDay(date, dayTypeOf(dayOfWeekOf(date)), fromMinute, toMinute, defaultPricePerHour, rules),
+        ...priceDay(date, dayOfWeekOf(date), fromMinute, toMinute, rules),
       );
     }
     if (isLastDay) break;
@@ -67,43 +59,52 @@ export function calculatePrice(
     fromMinute = 0;
   }
 
-  const total = segments.reduce((sum, segment) => sum + segment.amount, 0);
-  return { totalPrice: Math.round(total), segments };
+  return {
+    totalPrice: Math.round(segments.reduce((sum, segment) => sum + segment.amount, 0) * 100) / 100,
+    segments,
+  };
 }
 
 function priceDay(
   date: string,
-  dayType: DayType,
+  dayOfWeek: number,
   fromMinute: number,
   toMinute: number,
-  defaultPricePerHour: number,
   rules: PriceRuleLike[],
 ): PriceSegment[] {
-  const dayRules = rules.filter((rule) => rule.dayType === dayType);
+  const dayRules = rules.filter(
+    (rule) =>
+      rule.status === 'ACTIVE' &&
+      (rule.dayOfWeek === null || rule.dayOfWeek === dayOfWeek) &&
+      (!rule.effectiveFrom || rule.effectiveFrom <= date) &&
+      (!rule.effectiveTo || rule.effectiveTo >= date),
+  );
   const cuts = new Set<number>([fromMinute, toMinute]);
   for (const rule of dayRules) {
     if (rule.startMinute > fromMinute && rule.startMinute < toMinute) cuts.add(rule.startMinute);
     if (rule.endMinute > fromMinute && rule.endMinute < toMinute) cuts.add(rule.endMinute);
   }
-  const points = [...cuts].sort((a, b) => a - b);
 
+  const points = [...cuts].sort((a, b) => a - b);
   const result: PriceSegment[] = [];
   for (let index = 0; index < points.length - 1; index += 1) {
     const segStart = points[index];
     const segEnd = points[index + 1];
-    const rule = dayRules.find(
-      (candidate) => candidate.startMinute <= segStart && segEnd <= candidate.endMinute,
-    );
-    const pricePerHour = rule?.pricePerHour ?? defaultPricePerHour;
-    const amount = (pricePerHour * (segEnd - segStart)) / 60;
-
-    // Gộp với đoạn trước nếu cùng mức giá để kết quả gọn hơn.
+    const rule = dayRules
+      .filter((candidate) => candidate.startMinute <= segStart && segEnd <= candidate.endMinute)
+      .sort((a, b) => b.priority - a.priority || Number(b.dayOfWeek !== null) - Number(a.dayOfWeek !== null))[0];
+    if (!rule) {
+      throw new BadRequestException(
+        `Chưa cấu hình giá sân cho ${date}, phút ${segStart}–${segEnd}`,
+      );
+    }
+    const amount = (rule.pricePerHour * (segEnd - segStart)) / 60;
     const previous = result[result.length - 1];
     if (
       previous &&
       previous.endMinute === segStart &&
-      previous.pricePerHour === pricePerHour &&
-      previous.label === (rule?.label ?? null)
+      previous.pricePerHour === rule.pricePerHour &&
+      previous.name === rule.name
     ) {
       previous.endMinute = segEnd;
       previous.amount += amount;
@@ -111,35 +112,67 @@ function priceDay(
     }
     result.push({
       date,
-      dayType,
+      dayOfWeek,
       startMinute: segStart,
       endMinute: segEnd,
-      pricePerHour,
-      label: rule?.label ?? null,
+      pricePerHour: rule.pricePerHour,
+      name: rule.name,
       amount,
     });
   }
   return result;
 }
 
-/** Trả về thông báo lỗi đầu tiên, hoặc null nếu bảng giá hợp lệ. */
+export function timeToMinute(time: Date): number {
+  return time.getUTCHours() * 60 + time.getUTCMinutes();
+}
+
+export function timeRangeEndMinute(endTime: Date): number {
+  const endMinute = timeToMinute(endTime);
+  return endMinute === 0 ? MINUTES_PER_DAY : endMinute;
+}
+
+export function minuteToTime(minute: number): Date {
+  const time = new Date(0);
+  time.setUTCHours(Math.floor(minute / 60), minute % 60, 0, 0);
+  return time;
+}
+
 export function findPriceRuleError(rules: PriceRuleLike[]): string | null {
   for (const rule of rules) {
-    if (rule.startMinute % 30 !== 0 || rule.endMinute % 30 !== 0) {
+    if (
+      !Number.isInteger(rule.startMinute) ||
+      !Number.isInteger(rule.endMinute) ||
+      rule.startMinute < 0 ||
+      rule.endMinute > MINUTES_PER_DAY ||
+      rule.startMinute % 30 !== 0 ||
+      rule.endMinute % 30 !== 0
+    ) {
       return 'Giờ bắt đầu/kết thúc của khung giá phải là bội số của 30 phút';
     }
     if (rule.endMinute <= rule.startMinute) {
       return 'Giờ kết thúc khung giá phải sau giờ bắt đầu';
     }
+    if (rule.pricePerHour < 0) return 'Giá theo giờ không được âm';
+    if (rule.dayOfWeek !== null && (rule.dayOfWeek < 0 || rule.dayOfWeek > 6)) {
+      return 'dayOfWeek phải nằm trong khoảng 0–6';
+    }
   }
-  for (const dayType of [DayType.WEEKDAY, DayType.WEEKEND]) {
-    const sorted = rules
-      .filter((rule) => rule.dayType === dayType)
-      .sort((a, b) => a.startMinute - b.startMinute);
-    for (let index = 1; index < sorted.length; index += 1) {
-      if (sorted[index].startMinute < sorted[index - 1].endMinute) {
-        const name = dayType === DayType.WEEKDAY ? 'ngày thường' : 'cuối tuần';
-        return `Các khung giá ${name} bị chồng giờ nhau`;
+  for (let index = 0; index < rules.length; index += 1) {
+    for (let nextIndex = index + 1; nextIndex < rules.length; nextIndex += 1) {
+      const current = rules[index];
+      const next = rules[nextIndex];
+      const dateRangesOverlap =
+        (!current.effectiveTo || !next.effectiveFrom || current.effectiveTo >= next.effectiveFrom) &&
+        (!next.effectiveTo || !current.effectiveFrom || next.effectiveTo >= current.effectiveFrom);
+      if (
+        current.dayOfWeek === next.dayOfWeek &&
+        current.priority === next.priority &&
+        dateRangesOverlap &&
+        current.startMinute < next.endMinute &&
+        next.startMinute < current.endMinute
+      ) {
+        return 'Các khung giá cùng thứ và độ ưu tiên bị chồng giờ nhau';
       }
     }
   }

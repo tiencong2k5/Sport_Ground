@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { OwnerStatus, UserRole } from '../../generated/prisma/client';
 import { AuthenticatedUser } from '../../auth/jwt.strategy';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -24,15 +23,16 @@ export class ApprovedOwnerGuard implements CanActivate {
       .switchToHttp()
       .getRequest<{ user?: AuthenticatedUser }>();
     const user = request.user;
-    if (!user || user.role !== UserRole.OWNER) {
+    if (!user || !user.roles.includes('OWNER')) {
       throw new ForbiddenException('Chỉ chủ sân mới được thực hiện thao tác này');
     }
 
-    const profile = await this.prisma.ownerProfile.findUnique({
+    const application = await this.prisma.ownerApplication.findFirst({
       where: { userId: user.userId },
+      orderBy: { submittedAt: 'desc' },
       select: { status: true },
     });
-    if (!profile || profile.status !== OwnerStatus.APPROVED) {
+    if (!application || application.status !== 'APPROVED') {
       throw new ForbiddenException('Tài khoản chủ sân chưa được duyệt');
     }
     return true;
