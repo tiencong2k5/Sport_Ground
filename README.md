@@ -53,6 +53,7 @@ Khung monorepo cho website đặt lịch sân thể thao:
    npm install
    npm run dev
    ```
+   Mật khẩu mặc  định : DemoPass123
 
    Vite chuyển tiếp `/api` đến backend. Mở `http://localhost:5173`.
 
@@ -84,10 +85,17 @@ Khung monorepo cho website đặt lịch sân thể thao:
 | `GET` | `/api/v1/admin/users?search=` | Tìm khách hàng theo tên, email, số điện thoại | ADMIN |
 | `GET` | `/api/v1/admin/users/:userId` | Thông tin và hoạt động gần đây của tài khoản | ADMIN |
 | `PATCH` | `/api/v1/admin/users/:userId/status` | Khóa/mở khóa tài khoản | ADMIN |
+| `PATCH` | `/api/v1/admin/owners/:ownerId/fields/restore` | Khôi phục các sân đã tạm ngừng do khóa tài khoản | ADMIN |
 | `GET` | `/api/v1/admin/owner-applications` | Danh sách hồ sơ chủ sân | ADMIN |
 | `PATCH` | `/api/v1/admin/owner-applications/:applicationId` | Duyệt/từ chối hồ sơ | ADMIN |
 | `GET` | `/api/v1/admin/complaints` | Danh sách khiếu nại | ADMIN |
-| `PATCH` | `/api/v1/admin/complaints/:complaintId` | Cập nhật khiếu nại | ADMIN |
+| `GET` | `/api/v1/admin/complaints/:complaintId` | Chi tiết, Booking, bằng chứng, tin nhắn và lịch sử | ADMIN |
+| `PATCH` | `/api/v1/admin/complaints/:complaintId` | Phân công, cập nhật trạng thái và kết luận | ADMIN |
+| `POST` | `/api/v1/admin/complaints/:complaintId/messages` | Trao đổi hoặc yêu cầu một bên bổ sung thông tin | ADMIN |
+| `GET` | `/api/v1/complaints` | Danh sách khiếu nại của khách/chủ sân liên quan | CUSTOMER, OWNER |
+| `POST` | `/api/v1/complaints` | Khách gửi khiếu nại gắn với đơn đặt | CUSTOMER |
+| `POST` | `/api/v1/complaints/:complaintId/messages` | Phản hồi và đính kèm bằng chứng qua URL | CUSTOMER, OWNER |
+| `GET` / `POST` | `/api/v1/owner/account-appeals` | Xem/gửi kháng nghị khi tài khoản chủ sân bị khóa | Chủ sân bị khóa |
 
 Gửi token trong header `Authorization: Bearer <accessToken>`. API được chia theo feature module; thêm module nghiệp vụ mới trong `be/src` và feature tương ứng trong `fe/src/features`.
 
@@ -97,8 +105,8 @@ Gửi token trong header `Authorization: Bearer <accessToken>`. API được chi
 - Khách hàng có thể đăng ký ngay trên trang đăng nhập. Đăng ký chủ sân từ liên kết ở đó; hồ sơ mới cần Admin duyệt trước khi quản lý sân.
 - Các đường dẫn `/admin`, `/owner` và `/customer` vẫn hoạt động trực tiếp; nếu tài khoản đã đăng nhập nhưng vào nhầm khu vực, hệ thống chuyển về trang đúng role.
 - Không có đăng ký Admin công khai.
-- Sau khi đăng nhập, API kiểm tra trạng thái tài khoản và nạp role hiện hành từ database ở mỗi request. Tài khoản không ở trạng thái `ACTIVE` sẽ bị từ chối.
-- Backend phát hành access token 1 giờ và refresh token 7 ngày (có thể cấu hình qua `JWT_EXPIRES_IN` và `JWT_REFRESH_EXPIRES_IN`). Refresh token hiện được quản lý stateless: đăng xuất xóa token phía trình duyệt; token đã bị xóa vẫn có thể dùng đến hạn nếu bị đánh cắp. Không lưu refresh token phía server.
+- API kiểm tra trạng thái tài khoản và nạp role hiện hành từ database ở mỗi request. Chủ sân `LOCKED` vẫn đăng nhập được để xem lý do và gửi kháng nghị; mọi API quản lý sân/đơn vẫn bị từ chối. Refresh/access token cũ bị vô hiệu hóa khi khóa hoặc mở khóa nhờ `tokenVersion`.
+- Backend phát hành access token 1 giờ và refresh token 7 ngày (có thể cấu hình qua `JWT_EXPIRES_IN` và `JWT_REFRESH_EXPIRES_IN`). Refresh token không được lưu riêng trên server; đăng xuất xóa token phía trình duyệt.
 - Cấp ADMIN cho một email đã đăng ký bằng một tài khoản quản trị database đáng tin cậy; ví dụ câu lệnh dưới đây chỉ chạy thủ công với email bạn kiểm soát:
 
   ```sql
@@ -112,6 +120,8 @@ Gửi token trong header `Authorization: Bearer <accessToken>`. API được chi
 
 - Trang chủ giữ bố cục nền tảng ban đầu. Luồng tìm sân, đặt sân và lịch sử của khách nằm trong khu vực khách sau đăng nhập.
 - Trang Admin có dashboard tổng quan, quản lý chủ sân/khách hàng, xem hoạt động tài khoản, duyệt hoặc từ chối hồ sơ (bắt buộc nêu lý do), khóa/mở khóa và xử lý khiếu nại. Các API đều được giới hạn bằng JWT + role `ADMIN`; khóa tài khoản không xóa dữ liệu lịch sử.
+- Khi Admin khóa chủ sân, lý do/thời điểm và người thực hiện được lưu trong hồ sơ cùng `UserStatusHistory`; hệ thống tăng `tokenVersion`, tạo thông báo và đặt các sân đang hoạt động thành `isActive=false` với cờ `ownerSuspended=true`. Các Booking đã xác nhận và BookingSlot không bị xóa/hủy; Admin xem danh sách lịch sắp tới trong chi tiết chủ sân. Sau khi mở khóa, Admin chủ động khôi phục sân từ chi tiết tài khoản.
+- Khiếu nại theo luồng `OPEN → IN_PROGRESS → WAITING_RESPONSE → IN_PROGRESS → RESOLVED → CLOSED`. Trạng thái và thao tác được ghi ở `ComplaintHistory`; trao đổi/bằng chứng dạng URL ở `ComplaintMessage`. Admin lọc theo trạng thái, ngày, loại và người phụ trách, xem Booking/khách/chủ sân, phân công, yêu cầu phản hồi và ghi kết luận. Chưa có Payment/Refund nên không có hoàn tiền tự động.
 - Doanh thu trên dashboard Admin là tổng `totalPrice` của các đơn `CONFIRMED` và `COMPLETED`; đơn chờ duyệt, từ chối hoặc hủy không được tính.
 - Khách hàng tìm sân trong khu vực khách, mở chi tiết để xem lịch trống theo giờ hoạt động thực tế, chọn tối đa 4 khung liên tiếp, giữ chỗ 5 phút, gửi đơn và xem/hủy lịch sử.
 - Giá và khả năng đặt được kiểm tra lại trong backend. Tạo đơn và giữ chỗ chạy trong transaction `Serializable`; lịch bị chiếm giữa lúc tải lưới và gửi yêu cầu trả `409 Conflict`. Giữ chỗ dùng bảng `BookingHold` sẵn có; không thay schema Prisma Neon.
@@ -133,7 +143,7 @@ fe/src/
   lib/          # API client dùng chung
 ```
 
-Prisma quản lý 17 bảng theo `be/prisma/schema.prisma`, bao gồm tài khoản/roles,
+Prisma quản lý 20 bảng theo `be/prisma/schema.prisma`, bao gồm tài khoản/roles,
 cụm sân, sân con, giờ hoạt động, giá, booking, giữ chỗ, đánh giá và thông báo.
 Các thành viên mới dùng `npm run db:deploy` để áp dụng migrations. Với một database
 đã có đúng schema baseline nhưng chưa có bảng `_prisma_migrations`, chỉ đánh dấu
@@ -146,5 +156,9 @@ npx prisma migrate resolve --applied 20261208000000_neon_baseline
 Tạo migration trong môi trường phát triển bằng
 `npm run db:migrate -- --name <ten_migration>`; không chạy `migrate dev` trực tiếp
 trên branch production dùng chung. Prisma 7 dùng PostgreSQL driver adapter (`pg`).
+Migration `20261208010000_account_lock_complaint_workflow` bổ sung lịch sử trạng thái tài khoản,
+metadata khóa, phiên bản token, loại khiếu nại và cờ tạm ngừng sân; có thể áp dụng bằng
+`npm run db:deploy` từ thư mục `be`. Bản SQL tương ứng nằm tại
+`database/migrations/006_account_lock_complaint_workflow.sql` nếu nhóm đang áp dụng migration thủ công.
 
 > Cấu hình trong `.env.example` và Docker Compose chỉ dành cho phát triển cục bộ. Khi triển khai, dùng secret riêng, HTTPS và cân nhắc chuyển JWT sang cookie `HttpOnly`, `Secure`, `SameSite`.

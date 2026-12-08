@@ -68,7 +68,7 @@ function groupByLocation(fields: SportField[]) {
   return [...groups.entries()]
 }
 
-export function FieldSearch() {
+export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'landing' }) {
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM)
   const [options, setOptions] = useState<FieldFilterOptions>({
     sportTypes: [],
@@ -150,8 +150,8 @@ export function FieldSearch() {
   }
 
   return (
-    <section className="field-search" id="search">
-      <div className="section-heading">
+    <section className={`field-search${variant === 'landing' ? ' field-search--landing' : ''}`} id="search">
+      <div className="section-heading search-heading">
         <div>
           <p className="eyebrow">TÌM SÂN</p>
           <h2>Tìm sân phù hợp</h2>
@@ -220,7 +220,7 @@ export function FieldSearch() {
           />
         </label>
 
-        <label className="search-field search-field--narrow">
+        {variant !== 'landing' && <label className="search-field search-field--narrow">
           <span>Số sân</span>
           <input
             type="number"
@@ -229,15 +229,15 @@ export function FieldSearch() {
             value={form.quantity}
             onChange={(event) => update('quantity', Number(event.target.value))}
           />
-        </label>
+        </label>}
 
         <div className="search-actions">
           <button type="submit" className="search-button" disabled={loading}>
             {loading ? 'Đang tìm...' : 'Tìm sân'}
           </button>
-          <button type="button" className="reset-button" onClick={handleReset}>
+          {variant !== 'landing' && <button type="button" className="reset-button" onClick={handleReset}>
             Xóa lọc
-          </button>
+          </button>}
         </div>
       </form>
 

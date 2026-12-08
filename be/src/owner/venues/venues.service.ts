@@ -26,6 +26,7 @@ const DEFAULT_CLOSE = 22 * 60;
 const DEFAULT_SLOT_MINUTES = 60;
 const TIME_STEP = 30;
 const venueInclude = {
+  images: { orderBy: [{ displayOrder: 'asc' as const }, { createdAt: 'asc' as const }] },
   fields: {
     include: ownerFieldInclude,
     orderBy: { name: 'asc' as const },
@@ -197,7 +198,7 @@ export class VenuesService {
       city: venue.province ?? '',
       phone: venue.phone,
       description: venue.description,
-      imageUrls: [],
+      imageUrls: venue.images.map(({ imageUrl }) => imageUrl),
       slotMinutes: operatingHours[0]?.slotDuration ?? DEFAULT_SLOT_MINUTES,
       isActive: venue.status === 'ACTIVE',
       status: venue.status,

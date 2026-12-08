@@ -12,6 +12,7 @@ import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ComplaintsModule } from './complaints/complaints.module';
 
 @Module({
   imports: [
@@ -35,6 +36,9 @@ import { NotificationsModule } from './notifications/notifications.module';
         JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
         RESEND_API_KEY: Joi.string().allow('').optional(),
         EMAIL_FROM: Joi.string().allow('').optional(),
+        CLOUDINARY_CLOUD_NAME: Joi.string().allow('').optional(),
+        CLOUDINARY_API_KEY: Joi.string().allow('').optional(),
+        CLOUDINARY_API_SECRET: Joi.string().allow('').optional(),
       }),
     }),
     PrismaModule,
@@ -47,6 +51,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     AdminModule,
     ReviewsModule,
     NotificationsModule,
+    ComplaintsModule,
   ],
 })
 export class AppModule {}

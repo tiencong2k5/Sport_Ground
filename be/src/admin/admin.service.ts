@@ -5,10 +5,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BookingStatus } from '../generated/prisma/client';
+import { randomUUID } from 'node:crypto';
+import { BookingStatus, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReviewOwnerApplicationDto } from './dto/review-owner-application.dto';
-import { UpdateComplaintDto } from './dto/update-complaint.dto';
 
 @Injectable()
 export class AdminService {
@@ -95,6 +95,8 @@ export class AdminService {
         email: true,
         phone: true,
         status: true,
+        lockedAt: true,
+        lockedReason: true,
         createdAt: true,
         roles: { select: { role: { select: { name: true } } } },
         ownerApplications: {
@@ -136,6 +138,8 @@ export class AdminService {
         name: true,
         phone: true,
         status: true,
+        lockedAt: true,
+        lockedReason: true,
         createdAt: true,
         roles: { select: { role: { select: { name: true } } } },
       },
@@ -151,6 +155,9 @@ export class AdminService {
         name: true,
         phone: true,
         status: true,
+        lockedAt: true,
+        lockedReason: true,
+        lockedById: true,
         createdAt: true,
         roles: { select: { role: { select: { name: true } } } },
         ownerApplications: {
@@ -168,6 +175,13 @@ export class AdminService {
             reviewReason: true,
             submittedAt: true,
             reviewedAt: true,
+          },
+        },
+        statusHistory: {
+          take: 20,
+          orderBy: { changedAt: 'desc' },
+          include: {
+            changedByUser: { select: { id: true, name: true, email: true } },
           },
         },
         bookings: {
@@ -210,8 +224,63 @@ export class AdminService {
     });
     if (!user) throw new NotFoundException('Không tìm thấy tài khoản');
     const { _count, ...details } = user;
+    const isOwner = details.roles.some(({ role }) => role.name === 'OWNER');
+    let ownerImpact: {
+      suspendedFields: number;
+      upcomingConfirmedCount: number;
+      upcomingConfirmedBookings: {
+        id: string;
+        bookingCode: string;
+        startAt: Date;
+        endAt: Date;
+        totalPrice: number;
+        customer: { id: string; name: string; email: string; phone: string | null };
+        field: { name: string; complex: { name: string } };
+      }[];
+    } | null = null;
+    if (isOwner) {
+      const now = new Date();
+      const upcomingWhere: Prisma.BookingWhereInput = {
+        status: BookingStatus.CONFIRMED,
+        startAt: { gte: now },
+        field: { complex: { ownerId: userId } },
+      };
+      const [suspendedFields, upcomingConfirmedCount, upcomingBookings] =
+        await Promise.all([
+          this.prisma.sportField.count({
+            where: { ownerSuspended: true, complex: { ownerId: userId } },
+          }),
+          this.prisma.booking.count({ where: upcomingWhere }),
+          this.prisma.booking.findMany({
+            where: upcomingWhere,
+            orderBy: { startAt: 'asc' },
+            take: 100,
+            select: {
+              id: true,
+              bookingCode: true,
+              startAt: true,
+              endAt: true,
+              totalPrice: true,
+              user: { select: { id: true, name: true, email: true, phone: true } },
+              field: {
+                select: { name: true, complex: { select: { name: true } } },
+              },
+            },
+          }),
+        ]);
+      ownerImpact = {
+        suspendedFields,
+        upcomingConfirmedCount,
+        upcomingConfirmedBookings: upcomingBookings.map((booking) => ({
+          ...booking,
+          totalPrice: Number(booking.totalPrice),
+          customer: booking.user,
+        })),
+      };
+    }
     return {
       ...details,
+      ownerImpact,
       bookings: details.bookings.map((booking) => ({
         ...booking,
         totalPrice: Number(booking.totalPrice),
@@ -224,20 +293,131 @@ export class AdminService {
     adminId: string,
     userId: string,
     status: 'ACTIVE' | 'LOCKED',
+    reason?: string,
   ) {
     if (adminId === userId && status === 'LOCKED') {
       throw new ForbiddenException('Không thể tự khóa tài khoản Admin');
     }
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true },
+    if (status === 'LOCKED' && !reason?.trim()) {
+      throw new BadRequestException('Cần ghi rõ lý do khóa tài khoản');
+    }
+    return this.prisma.$transaction(async (transaction) => {
+      const target = await transaction.user.findUnique({
+        where: { id: userId },
+        include: { roles: { include: { role: true } } },
+      });
+      if (!target) throw new NotFoundException('Không tìm thấy tài khoản');
+      if ((target.status === 'ACTIVE') === (status === 'ACTIVE')) {
+        throw new ConflictException(
+          status === 'LOCKED' ? 'Tài khoản đã bị khóa' : 'Tài khoản đang hoạt động',
+        );
+      }
+
+      const isOwner = target.roles.some(({ role }) => role.name === 'OWNER');
+      const lockedAt = status === 'LOCKED' ? new Date() : target.lockedAt;
+      const updated = await transaction.user.update({
+        where: { id: userId },
+        data: {
+          status,
+          tokenVersion: { increment: 1 },
+          ...(status === 'LOCKED'
+            ? {
+                lockedAt,
+                lockedReason: reason?.trim(),
+                lockedById: adminId,
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          status: true,
+          lockedAt: true,
+          lockedReason: true,
+        },
+      });
+      await transaction.userStatusHistory.create({
+        data: {
+          id: randomUUID(),
+          userId,
+          changedBy: adminId,
+          oldStatus: target.status,
+          newStatus: status,
+          reason: status === 'LOCKED'
+            ? reason?.trim()
+            : 'Tài khoản được mở khóa bởi Admin',
+        },
+      });
+
+      let suspendedFieldCount = 0;
+      let upcomingConfirmedCount = 0;
+      if (isOwner && status === 'LOCKED') {
+        const now = new Date();
+        const suspended = await transaction.sportField.updateMany({
+          where: {
+            isActive: true,
+            complex: { ownerId: userId },
+          },
+          data: { isActive: false, ownerSuspended: true },
+        });
+        suspendedFieldCount = suspended.count;
+        upcomingConfirmedCount = await transaction.booking.count({
+          where: {
+            status: BookingStatus.CONFIRMED,
+            startAt: { gte: now },
+            field: { complex: { ownerId: userId } },
+          },
+        });
+      }
+
+      await transaction.notification.create({
+        data: {
+          id: randomUUID(),
+          userId,
+          title: status === 'LOCKED'
+            ? isOwner
+              ? 'Tài khoản chủ sân đã bị khóa'
+              : 'Tài khoản đã bị khóa'
+            : 'Tài khoản đã được mở khóa',
+          content:
+            status === 'LOCKED'
+              ? isOwner
+                ? `Tài khoản của bạn đã bị khóa. Lý do: ${reason?.trim()}. ${upcomingConfirmedCount} lịch đã xác nhận được giữ nguyên; ${suspendedFieldCount} sân tạm ngừng nhận đặt mới. Bạn vẫn có thể đăng nhập để gửi kháng nghị.`
+                : `Tài khoản của bạn đã bị khóa. Lý do: ${reason?.trim()}.`
+              : 'Tài khoản của bạn đã được mở khóa. Các sân tạm ngừng cần được Admin xem xét khôi phục trước khi nhận đặt mới.',
+          type: status === 'LOCKED' ? 'ACCOUNT_LOCKED' : 'ACCOUNT_UNLOCKED',
+          referenceId: userId,
+          referenceType: 'USER',
+        },
+      });
+      return {
+        ...updated,
+        suspendedFieldCount,
+        upcomingConfirmedCount,
+      };
     });
-    if (!user) throw new NotFoundException('User not found');
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: { status },
-      select: { id: true, email: true, name: true, status: true },
+  }
+
+  async restoreOwnerFields(ownerId: string) {
+    const owner = await this.prisma.user.findUnique({
+      where: { id: ownerId },
+      select: {
+        status: true,
+        roles: { select: { role: { select: { name: true } } } },
+      },
     });
+    if (!owner || !owner.roles.some(({ role }) => role.name === 'OWNER')) {
+      throw new NotFoundException('Không tìm thấy tài khoản chủ sân');
+    }
+    if (owner.status !== 'ACTIVE') {
+      throw new ConflictException('Chỉ có thể khôi phục sân sau khi mở khóa tài khoản');
+    }
+    const result = await this.prisma.sportField.updateMany({
+      where: { ownerSuspended: true, complex: { ownerId } },
+      data: { ownerSuspended: false, isActive: true },
+    });
+    return { ownerId, restoredFieldCount: result.count };
   }
 
   listOwnerApplications() {
@@ -304,57 +484,4 @@ export class AdminService {
     });
   }
 
-  listComplaints() {
-    return this.prisma.complaint.findMany({
-      take: 100,
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        evidenceUrl: true,
-        status: true,
-        resolution: true,
-        createdAt: true,
-        user: { select: { id: true, name: true, email: true } },
-        booking: { select: { id: true, bookingCode: true } },
-        assignedAdmin: { select: { id: true, name: true, email: true } },
-      },
-    });
-  }
-
-  async updateComplaint(
-    adminId: string,
-    complaintId: string,
-    input: UpdateComplaintDto,
-  ) {
-    if (
-      ['RESOLVED', 'REJECTED'].includes(input.status) &&
-      !input.resolution?.trim()
-    ) {
-      throw new BadRequestException('Cần ghi rõ kết quả xử lý khi đóng khiếu nại');
-    }
-    const complaint = await this.prisma.complaint.findUnique({
-      where: { id: complaintId },
-      select: { id: true },
-    });
-    if (!complaint) throw new NotFoundException('Complaint not found');
-
-    return this.prisma.complaint.update({
-      where: { id: complaintId },
-      data: {
-        status: input.status,
-        resolution: input.resolution?.trim() || null,
-        assignedAdminId: input.status === 'OPEN' ? null : adminId,
-        ...(input.status === 'RESOLVED' ? { resolvedAt: new Date() } : {}),
-        ...(input.status !== 'RESOLVED' ? { resolvedAt: null } : {}),
-      },
-      select: {
-        id: true,
-        status: true,
-        resolution: true,
-        resolvedAt: true,
-      },
-    });
-  }
 }

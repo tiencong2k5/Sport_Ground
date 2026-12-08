@@ -10,11 +10,13 @@ export interface AuthenticatedUser {
   name: string;
   phone: string | null;
   roles: string[];
+  status: string;
 }
 
 interface JwtPayload {
   sub: string;
   tokenUse: string;
+  tokenVersion?: number;
 }
 
 @Injectable()
@@ -35,7 +37,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Invalid access token');
     }
     const user = await this.users.findByIdWithRoles(payload.sub);
-    if (!user || user.status !== 'ACTIVE') {
+    if (
+      !user ||
+      user.status !== 'ACTIVE' ||
+      (payload.tokenVersion ?? 0) !== user.tokenVersion
+    ) {
       throw new UnauthorizedException('Account is unavailable');
     }
     return {
@@ -44,6 +50,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       name: user.name,
       phone: user.phone,
       roles: user.roles.map(({ role }) => role.name),
+      status: user.status,
     };
   }
 }

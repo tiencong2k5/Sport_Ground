@@ -1,10 +1,11 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { BookingStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OwnershipService } from '../common/ownership.service';
 import { ownerFieldInclude, toOwnerField } from '../common/owner-response';
 import { CreateOwnerFieldDto, UpdateOwnerFieldDto } from './owner-field.dto';
+import { CloudinaryService, UploadedFieldImage } from './cloudinary.service';
 
 const defaultOpen = 6 * 60;
 const defaultClose = 22 * 60;
@@ -14,6 +15,7 @@ export class OwnerFieldsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ownership: OwnershipService,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
   async findByVenue(ownerId: string, venueId: string) {
@@ -42,57 +44,70 @@ export class OwnerFieldsService {
         city: field.complex.province ?? '',
         phone: field.complex.phone,
         description: field.complex.description,
-        imageUrls: [],
+        imageUrls: field.complex.images.map(({ imageUrl }) => imageUrl),
         isActive: field.complex.status === 'ACTIVE',
         status: field.complex.status,
       },
     };
   }
 
-  async create(ownerId: string, venueId: string, input: CreateOwnerFieldDto) {
+  async create(ownerId: string, venueId: string, input: CreateOwnerFieldDto, image?: UploadedFieldImage) {
     await this.ownership.getOwnedVenue(ownerId, venueId);
     await this.assertUniqueName(venueId, input.name);
+    if (!image) throw new BadRequestException('Cần tải lên ít nhất một ảnh sân');
+    const sportType = await this.prisma.sportType.findFirst({
+      where: { name: { equals: input.sportType.trim(), mode: 'insensitive' }, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!sportType) throw new BadRequestException('Môn thể thao đã chọn không còn hoạt động');
 
-    const fieldId = await this.prisma.$transaction(async (transaction) => {
-      const sportType = await transaction.sportType.upsert({
-        where: { name: input.sportType.trim() },
-        update: {},
-        create: {
-          id: randomUUID(),
-          name: input.sportType.trim(),
-          status: 'ACTIVE',
-        },
-      });
-      const field = await transaction.sportField.create({
-        data: {
-          complexId: venueId,
-          sportTypeId: sportType.id,
-          name: input.name,
-          code: `${input.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`,
-          description: input.description,
-          operatingHours: {
-            create: Array.from({ length: 7 }, (_, dayOfWeek) => ({
-              id: randomUUID(),
-              dayOfWeek,
-              openTime: this.minuteToTime(defaultOpen),
-              closeTime: this.minuteToTime(defaultClose),
-              slotDuration: input.slotDuration ?? 60,
-            })),
-          },
-          pricingRules: {
-            create: {
-              id: randomUUID(),
-              name: 'Base rate',
-              startTime: this.minuteToTime(0),
-              endTime: this.minuteToTime(24 * 60),
-              pricePerHour: input.pricePerHour,
+    const uploadedImage = await this.cloudinary.uploadFieldImage(image);
+
+    try {
+      const fieldId = await this.prisma.$transaction(async (transaction) => {
+        const field = await transaction.sportField.create({
+          data: {
+            complexId: venueId,
+            sportTypeId: sportType.id,
+            name: input.name,
+            code: `${input.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`,
+            description: input.description,
+            operatingHours: {
+              create: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+                id: randomUUID(),
+                dayOfWeek,
+                openTime: this.minuteToTime(defaultOpen),
+                closeTime: this.minuteToTime(defaultClose),
+                slotDuration: input.slotDuration ?? 60,
+              })),
+            },
+            pricingRules: {
+              create: {
+                id: randomUUID(),
+                name: 'Base rate',
+                startTime: this.minuteToTime(0),
+                endTime: this.minuteToTime(24 * 60),
+                pricePerHour: input.pricePerHour,
+              },
+            },
+            images: {
+              create: {
+                id: randomUUID(),
+                imageUrl: uploadedImage.imageUrl,
+                publicId: uploadedImage.publicId,
+                isPrimary: true,
+                displayOrder: 0,
+              },
             },
           },
-        },
+        });
+        return field.id;
       });
-      return field.id;
-    });
-    return this.findOne(ownerId, fieldId);
+      return this.findOne(ownerId, fieldId);
+    } catch (error) {
+      await this.cloudinary.deleteImage(uploadedImage.publicId).catch(() => undefined);
+      throw error;
+    }
   }
 
   async update(ownerId: string, fieldId: string, input: UpdateOwnerFieldDto) {
@@ -110,18 +125,22 @@ export class OwnerFieldsService {
       } = {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        ...(input.isActive !== undefined
+          ? {
+              isActive: input.isActive,
+              ownerSuspended: false,
+            }
+          : {}),
       };
       if (input.sportType !== undefined) {
-        const sportType = await transaction.sportType.upsert({
-          where: { name: input.sportType.trim() },
-          update: {},
-          create: {
-            id: randomUUID(),
-            name: input.sportType.trim(),
+        const sportType = await transaction.sportType.findFirst({
+          where: {
+            name: { equals: input.sportType.trim(), mode: 'insensitive' },
             status: 'ACTIVE',
           },
+          select: { id: true },
         });
+        if (!sportType) throw new BadRequestException('Môn thể thao đã chọn không còn hoạt động');
         data.sportTypeId = sportType.id;
       }
 

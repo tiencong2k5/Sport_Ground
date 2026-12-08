@@ -7,6 +7,9 @@ export interface AuthUser {
   name: string
   phone: string | null
   roles: string[]
+  status?: string
+  lockedAt?: string | null
+  lockedReason?: string | null
 }
 
 export interface CurrentUser {
@@ -15,6 +18,7 @@ export interface CurrentUser {
   name: string
   phone: string | null
   roles: string[]
+  status: string
 }
 
 export interface AuthResponse {

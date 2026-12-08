@@ -15,6 +15,7 @@ const activeBookingStatuses = [BookingStatus.PENDING, BookingStatus.CONFIRMED];
 const fieldDetails = {
   complex: true,
   sportType: true,
+  images: { orderBy: [{ displayOrder: 'asc' as const }, { createdAt: 'asc' as const }] },
   pricingRules: { where: { status: 'ACTIVE' }, orderBy: { priority: 'desc' as const } },
 };
 
@@ -85,7 +86,7 @@ export class FieldsService {
   async getFilterOptions() {
     const [sportTypes, complexes] = await Promise.all([
       this.prisma.sportType.findMany({
-        where: { status: 'ACTIVE', fields: { some: { isActive: true, complex: { status: 'ACTIVE' } } } },
+        where: { status: 'ACTIVE' },
         select: { name: true },
         orderBy: { name: 'asc' },
       }),
@@ -117,7 +118,6 @@ export class FieldsService {
     });
     return {
       ...this.toPublicField(field),
-      imageUrls: [],
       rating: { average: rating._avg.rating, count: rating._count._all },
     };
   }
@@ -175,6 +175,7 @@ export class FieldsService {
     return {
       ...field,
       sportType: field.sportType.name,
+      imageUrls: field.images.map(({ imageUrl }) => imageUrl),
       pricingRules: field.pricingRules.map((rule) => ({
         ...rule,
         pricePerHour: Number(rule.pricePerHour),

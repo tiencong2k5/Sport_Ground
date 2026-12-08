@@ -11,6 +11,7 @@ export type BookingStatus =
 
 export interface Booking {
   id: string
+  bookingCode?: string
   startAt: string
   endAt: string
   status: BookingStatus

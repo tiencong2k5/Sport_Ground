@@ -4,7 +4,9 @@ import { getRoleHome, login, logout, register } from './auth.api'
 import './portal.css'
 
 export function RoleLoginPage({ message }: { message?: string } = {}) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register'>(() =>
+    new URLSearchParams(window.location.search).get('register') === '1' ? 'register' : 'login',
+  )
   const [error, setError] = useState(message ?? '')
   const [busy, setBusy] = useState(false)
 
@@ -53,9 +55,6 @@ export function RoleLoginPage({ message }: { message?: string } = {}) {
       <section className="portal-card">
         <p className="portal-eyebrow">SPORT GROUND</p>
         <h1>{mode === 'register' ? 'Tạo tài khoản khách' : 'Đăng nhập'}</h1>
-        <p className="portal-intro">
-          Đăng nhập bằng tài khoản của bạn. Hệ thống sẽ tự chuyển đến trang phù hợp với vai trò.
-        </p>
 
         {error && <p className="portal-error" role="alert">{error}</p>}
 
@@ -68,7 +67,7 @@ export function RoleLoginPage({ message }: { message?: string } = {}) {
               </label>
               <label>
                 Số điện thoại
-                <input name="phone" type="tel" autoComplete="tel" placeholder="0912345678" required />
+                <input name="phone" type="tel" autoComplete="tel" placeholder="Nhập số điện thoại" required />
               </label>
             </>
           )}
@@ -108,7 +107,6 @@ export function RoleLoginPage({ message }: { message?: string } = {}) {
         <a className="portal-switch" href="/owner?register=1">
           Đăng ký làm chủ sân
         </a>
-        <p className="portal-note">Tài khoản Admin do quản trị hệ thống cấp.</p>
       </section>
     </main>
   )

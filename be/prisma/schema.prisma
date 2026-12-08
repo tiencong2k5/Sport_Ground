@@ -15,8 +15,16 @@ model User {
   passwordHash                                       String
   avatarUrl                                          String?                @map("avatar_url")
   status                                             String                 @default("ACTIVE") @db.VarChar(20)
+  tokenVersion                                       Int                    @default(0)
+  lockedAt                                           DateTime?              @db.Timestamptz(6)
+  lockedReason                                       String?
+  lockedById                                         String?                @db.Uuid
   createdAt                                          DateTime               @default(now()) @db.Timestamp(6)
   updatedAt                                          DateTime               @updatedAt @db.Timestamp(6)
+  lockedBy                                           User?                  @relation("UserLockedBy", fields: [lockedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lockedUsers                                        User[]                 @relation("UserLockedBy")
+  statusHistory                                      UserStatusHistory[]    @relation("UserStatusHistory_subject")
+  accountStatusChanges                               UserStatusHistory[]    @relation("UserStatusHistory_actor")
   cancelledBookings                                 Booking[]              @relation("Booking_cancelledByToUser")
   confirmedBookings                                 Booking[]              @relation("Booking_confirmedByToUser")
   bookings                                           Booking[]              @relation("Booking_userIdToUser")
@@ -24,6 +32,8 @@ model User {
   bookingStatusChanges                              BookingStatusHistory[]
   assignedComplaints                                Complaint[]            @relation("Complaint_assignedAdminIdToUser")
   complaints                                        Complaint[]            @relation("Complaint_userIdToUser")
+  complaintHistory                                  ComplaintHistory[]      @relation("ComplaintHistory_changedByToUser")
+  complaintMessages                                 ComplaintMessage[]     @relation("ComplaintMessage_senderIdToUser")
   courtBlocks                                       CourtBlock[]
   courtComplexes                                     CourtComplex[]
   notifications                                     Notification[]
@@ -42,6 +52,7 @@ model SportField {
   description   String?
   capacity      Int?
   isActive      Boolean         @default(true)
+  ownerSuspended Boolean        @default(false)
   createdAt     DateTime        @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime        @updatedAt @db.Timestamptz(6)
   bookings      Booking[]
@@ -51,6 +62,7 @@ model SportField {
   pricingRules  PricingRule[]
   complex       CourtComplex    @relation(fields: [complexId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   sportType     SportType       @relation(fields: [sportTypeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  images        CourtImage[]
 
   @@unique([complexId, code], map: "SportField_complexId_code_idx")
 }
@@ -135,9 +147,10 @@ model BookingStatusHistory {
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
 model Complaint {
   id                                   String    @id @db.Uuid
-  bookingId                            String    @db.Uuid
+  bookingId                            String?   @db.Uuid
   userId                               String    @db.Uuid
   assignedAdminId                      String?   @db.Uuid
+  category                             String    @default("OTHER") @db.VarChar(40)
   title                                String    @db.VarChar(200)
   description                          String
   evidenceUrl                          String?
@@ -146,8 +159,55 @@ model Complaint {
   createdAt                            DateTime  @default(now()) @db.Timestamptz(6)
   resolvedAt                           DateTime? @db.Timestamptz(6)
   assignedAdmin                      User?     @relation("Complaint_assignedAdminIdToUser", fields: [assignedAdminId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  booking                            Booking   @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  booking                            Booking?  @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   user                               User      @relation("Complaint_userIdToUser", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  history                            ComplaintHistory[]
+  messages                           ComplaintMessage[]
+
+  @@index([status, createdAt])
+  @@index([category, createdAt])
+  @@index([bookingId])
+}
+
+model ComplaintHistory {
+  id          String     @id @db.Uuid
+  complaintId String     @db.Uuid
+  changedBy   String?    @db.Uuid
+  oldStatus   String?    @db.VarChar(30)
+  newStatus   String     @db.VarChar(30)
+  note        String?
+  changedAt   DateTime   @default(now()) @db.Timestamptz(6)
+  complaint   Complaint  @relation(fields: [complaintId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintHistory_complaintId_fkey")
+  changedByUser User?    @relation("ComplaintHistory_changedByToUser", fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintHistory_changedBy_fkey")
+
+  @@index([complaintId, changedAt])
+}
+
+model ComplaintMessage {
+  id            String     @id @db.Uuid
+  complaintId   String     @db.Uuid
+  senderId      String     @db.Uuid
+  content       String
+  attachmentUrl String?
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  complaint     Complaint  @relation(fields: [complaintId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintMessage_complaintId_fkey")
+  sender        User       @relation("ComplaintMessage_senderIdToUser", fields: [senderId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintMessage_senderId_fkey")
+
+  @@index([complaintId, createdAt])
+}
+
+model UserStatusHistory {
+  id            String   @id @db.Uuid
+  userId        String   @db.Uuid
+  changedBy     String   @db.Uuid
+  oldStatus     String   @db.VarChar(20)
+  newStatus     String   @db.VarChar(20)
+  reason        String?
+  changedAt     DateTime @default(now()) @db.Timestamptz(6)
+  user          User     @relation("UserStatusHistory_subject", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  changedByUser User     @relation("UserStatusHistory_actor", fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId, changedAt])
 }
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
@@ -183,6 +243,23 @@ model CourtComplex {
   owner       User         @relation(fields: [ownerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   reviews     Review[]
   fields      SportField[]
+  images      CourtImage[]
+}
+
+model CourtImage {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  complexId    String?       @db.Uuid
+  fieldId      String?       @db.Uuid
+  imageUrl     String
+  publicId     String        @db.VarChar(255)
+  isPrimary    Boolean       @default(false)
+  displayOrder Int           @default(0)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+  complex      CourtComplex? @relation(fields: [complexId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  field        SportField?   @relation(fields: [fieldId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([complexId], map: "CourtImage_complexId_idx")
+  @@index([fieldId], map: "CourtImage_fieldId_idx")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments

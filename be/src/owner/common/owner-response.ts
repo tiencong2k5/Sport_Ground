@@ -2,8 +2,9 @@ import { Prisma, PricingRule } from '../../generated/prisma/client';
 import { timeToMinute } from '../pricing/price-calculator';
 
 export const ownerFieldInclude = {
-  complex: true,
+  complex: { include: { images: { orderBy: [{ displayOrder: 'asc' as const }, { createdAt: 'asc' as const }] } } },
   sportType: true,
+  images: { orderBy: [{ displayOrder: 'asc' as const }, { createdAt: 'asc' as const }] },
   operatingHours: { orderBy: { dayOfWeek: 'asc' as const } },
   pricingRules: { orderBy: [{ dayOfWeek: 'asc' as const }, { startTime: 'asc' as const }] },
 } satisfies Prisma.SportFieldInclude;
@@ -47,6 +48,7 @@ export function toOwnerField(field: OwnerFieldRecord) {
     slotDuration: field.operatingHours[0]?.slotDuration ?? 60,
     isActive: field.isActive,
     venueId: field.complexId,
+    imageUrls: field.images.map(({ imageUrl }) => imageUrl),
     priceRules: field.pricingRules.map(toPriceRule),
   };
 }

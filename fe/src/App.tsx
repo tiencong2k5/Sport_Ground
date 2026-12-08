@@ -1,125 +1,121 @@
-import { useEffect, useState } from 'react'
-import { getHealth } from './lib/health.api'
+import { FieldSearch } from './features/fields/FieldSearch'
+import { FieldDetailPage } from './features/fields/FieldDetailPage'
+import { matchPath, useHashPath } from './lib/router'
 import './App.css'
 
-type ApiStatus = 'checking' | 'online' | 'offline'
-
-const modules = [
-  {
-    number: '01',
-    title: 'Tài khoản',
-    description: 'Đăng ký, đăng nhập và phân quyền bằng JWT.',
-    status: 'Sẵn sàng',
-  },
-  {
-    number: '02',
-    title: 'Danh sách sân',
-    description: 'Khám phá sân theo bộ môn và địa điểm.',
-    status: 'API đã khởi tạo',
-  },
-  {
-    number: '03',
-    title: 'Đặt lịch',
-    description: 'Tạo lịch đặt và kiểm tra trùng khung giờ.',
-    status: 'API đã khởi tạo',
-  },
+const sports = [
+  { name: 'Sân bóng đá', detail: 'Sân 5, sân 7, sân 11', image: '/images/football-match.webp', icon: '⚽' },
+  { name: 'Cầu lông', detail: 'Sân trong nhà, ánh sáng tốt', image: '/images/badminton-court.webp', icon: '🏸' },
+  { name: 'Tennis', detail: 'Sân tiêu chuẩn, dễ đặt giờ', image: '/images/tennis-court.webp', icon: '🎾' },
+  { name: 'Pickleball', detail: 'Sân mới gần bạn', image: '/images/tennis-court.webp', icon: '🏓' },
 ]
 
 function App() {
-  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking')
+  const path = useHashPath()
+  const fieldRoute = matchPath('/fields/:id', path)
+  const goToSearch = () => document.getElementById('search')?.scrollIntoView({ behavior: 'smooth' })
 
-  useEffect(() => {
-    let active = true
-    getHealth()
-      .then(() => {
-        if (active) setApiStatus('online')
-      })
-      .catch(() => {
-        if (active) setApiStatus('offline')
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const statusLabel = {
-    checking: 'Đang kiểm tra API',
-    online: 'API đang hoạt động',
-    offline: 'Chưa kết nối API',
-  }[apiStatus]
+  if (fieldRoute) {
+    const query = new URLSearchParams(path.split('?')[1] ?? '')
+    return <main className="landing-page landing-field-detail"><FieldDetailPage fieldId={fieldRoute.id} initialDate={query.get('date') ?? undefined} /></main>
+  }
 
   return (
-    <main className="page-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="Sport Ground trang chủ">
-          <span className="brand-mark">S</span>
-          <span>sport<span className="brand-light">ground</span></span>
+    <main className="landing-page">
+      <header className="landing-header">
+        <a className="landing-brand" href="/" aria-label="Sport Ground trang chủ">
+          <span className="landing-brand-icon" aria-hidden="true"><span /></span>
+          <span>SportBooking<span className="landing-brand-domain">.vn</span></span>
         </a>
-        <span className={`api-status api-status--${apiStatus}`}>
-          <span className="status-dot" />
-          {statusLabel}
-        </span>
-        <a className="home-login" href="/login">Đăng nhập</a>
+        <nav className="landing-nav" aria-label="Điều hướng chính">
+          <a className="is-current" href="#home">Trang chủ</a>
+          <a href="#search">Tìm sân</a>
+          <a href="#sports">Giải đấu</a>
+          <a href="#benefits">Khuyến mãi</a>
+          <a href="#about">Về chúng tôi</a>
+          <a href="#contact">Liên hệ</a>
+        </nav>
+        <div className="landing-auth">
+          <a className="landing-login" href="/login">Đăng nhập</a>
+          <a className="landing-register" href="/login?register=1">Đăng ký</a>
+        </div>
       </header>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">NỀN TẢNG ĐẶT SÂN THỂ THAO</p>
-          <h1>
-            Sẵn sàng cho
-            <br />
-            <span>trận đấu tiếp theo?</span>
-          </h1>
-          <p className="hero-description">
-            Khung dự án đã sẵn sàng. Các thành viên có thể phát triển từng
-            module độc lập trên cùng nền tảng.
-          </p>
-          <a className="primary-link" href="#modules">
-            Khám phá các module <span aria-hidden="true">↓</span>
-          </a>
-        </div>
-        <div className="hero-card" aria-label="Tổng quan kiến trúc">
-          <div className="hero-card-top">
-            <span className="court-icon" aria-hidden="true">◫</span>
-            <span>SPORT GROUND / OVERVIEW</span>
+      <section className="landing-hero" id="home">
+        <div className="hero-glow" aria-hidden="true" />
+        <div className="landing-hero-inner">
+          <div className="landing-copy">
+            <div className="landing-kicker"><span>✓</span> HỆ THỐNG ĐẶT SÂN TRỰC TUYẾN 24/7</div>
+            <h1>ĐẶT SÂN THỂ THAO <span>NHANH CHÓNG &amp; DỄ DÀNG</span></h1>
+            <p className="landing-lead">
+              Tìm và giữ chỗ sân bóng đá, cầu lông, tennis, bóng rổ, pickleball gần bạn chỉ trong vài phút.
+              Lịch trống rõ ràng, đặt sân thuận tiện.
+            </p>
+            <div className="landing-actions">
+              <button type="button" className="landing-primary-cta" onClick={goToSearch}>
+                <span aria-hidden="true">⌕</span> Đặt sân ngay
+              </button>
+              <a className="landing-secondary-cta" href="#sports">Khám phá sân</a>
+            </div>
+            <div className="landing-stats" aria-label="Thông tin nền tảng">
+              <div><strong>Đa dạng</strong><span>Môn thể thao</span></div>
+              <div><strong>Linh hoạt</strong><span>Khung giờ đặt</span></div>
+              <div><strong>Minh bạch</strong><span>Lịch sân trống</span></div>
+            </div>
           </div>
-          <div className="court">
-            <div className="court-center" />
-            <div className="court-net" />
-          </div>
-          <div className="stack-row">
-            <span>SPA</span><strong>React + Vite</strong>
-            <span className="stack-arrow">→</span>
-            <span>API</span><strong>NestJS + JWT</strong>
+
+          <div className="landing-gallery" aria-label="Hình ảnh sân thể thao">
+            <img className="gallery-backdrop" src="/images/football-pitch.webp" alt="Sân bóng đá ngoài trời vào buổi tối" />
+            <div className="gallery-accent" aria-hidden="true" />
+            <figure className="gallery-main">
+              <img src="/images/football-match.webp" alt="Các bạn trẻ chơi bóng đá trên sân cỏ" fetchPriority="high" />
+              <figcaption><span className="live-dot" /> Sân bóng gần bạn <strong>Sẵn sàng đặt</strong></figcaption>
+            </figure>
+            <figure className="gallery-card gallery-badminton">
+              <img src="/images/badminton-court.webp" alt="Sân cầu lông trong nhà" />
+              <figcaption>🏸 <span>Cầu lông</span></figcaption>
+            </figure>
+            <figure className="gallery-card gallery-tennis">
+              <img src="/images/tennis-court.webp" alt="Sân tennis ngoài trời" />
+              <figcaption>🎾 <span>Tennis</span></figcaption>
+            </figure>
+            <div className="gallery-note"><span>✓</span><div><strong>Chọn giờ bạn muốn</strong><small>Xem lịch trống theo thời gian thực</small></div></div>
           </div>
         </div>
       </section>
 
-      <section className="modules-section" id="modules">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">BẮT ĐẦU PHÁT TRIỂN</p>
-            <h2>Các module nền tảng</h2>
-          </div>
-          <span className="module-count">03 MODULE</span>
+      <div className="landing-search-wrap">
+        <FieldSearch variant="landing" />
+      </div>
+
+      <section className="sports-section" id="sports">
+        <div className="landing-section-heading">
+          <div><span className="section-overline">CHỌN MÔN BẠN YÊU THÍCH</span><h2>Một nơi, nhiều cuộc chơi</h2></div>
+          <a href="#search">Tìm tất cả sân <span aria-hidden="true">→</span></a>
         </div>
-        <div className="module-grid">
-          {modules.map((module) => (
-            <article className="module-card" key={module.number}>
-              <span className="module-number">{module.number}</span>
-              <div>
-                <h3>{module.title}</h3>
-                <p>{module.description}</p>
-              </div>
-              <span className="module-status">{module.status}</span>
-            </article>
+        <div className="sports-grid">
+          {sports.map((sport) => (
+            <a className="sport-tile" href="#search" key={sport.name}>
+              <img src={sport.image} alt="" loading="lazy" />
+              <span className="sport-tile-shade" />
+              <span className="sport-tile-icon" aria-hidden="true">{sport.icon}</span>
+              <span className="sport-tile-copy"><strong>{sport.name}</strong><small>{sport.detail}</small></span>
+              <span className="sport-tile-arrow" aria-hidden="true">↗</span>
+            </a>
           ))}
         </div>
       </section>
 
-      <footer className="footer">
-        <span>Sport Ground <span aria-hidden="true">·</span> Khung dự án nhóm</span>
-        <span>React · NestJS · PostgreSQL</span>
+      <section className="landing-benefits" id="benefits">
+        <div><span className="benefit-symbol">◷</span><strong>Chủ động chọn giờ</strong><p>Xem các khung giờ phù hợp trước khi đặt.</p></div>
+        <div><span className="benefit-symbol">▦</span><strong>Lịch sân rõ ràng</strong><p>Thông tin sân và lịch đặt được hiển thị minh bạch.</p></div>
+        <div><span className="benefit-symbol">♡</span><strong>Dễ dàng bắt đầu</strong><p>Tìm sân theo môn thể thao và khu vực của bạn.</p></div>
+      </section>
+
+      <footer className="landing-footer" id="contact">
+        <div id="about"><a className="landing-brand" href="/" aria-label="Sport Ground trang chủ"><span className="landing-brand-icon" aria-hidden="true"><span /></span><span>SportBooking<span className="landing-brand-domain">.vn</span></span></a><p>Tìm sân phù hợp, sẵn sàng cho cuộc chơi tiếp theo.</p></div>
+        <div className="footer-links"><a href="#search">Tìm sân</a><a href="/owner?register=1">Đăng sân của bạn</a><a href="/login">Tài khoản</a></div>
+        <small>© {new Date().getFullYear()} SportBooking.vn</small>
       </footer>
     </main>
   )

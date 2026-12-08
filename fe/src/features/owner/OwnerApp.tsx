@@ -10,6 +10,8 @@ import { DashboardPage } from './pages/DashboardPage'
 import { FieldDetailPage } from './pages/FieldDetailPage'
 import { OwnerAuthPage } from './pages/OwnerAuthPage'
 import { OwnerStatusPage } from './pages/OwnerStatusPage'
+import { LockedOwnerPage } from './pages/LockedOwnerPage'
+import { ComplaintCenter } from '../complaints/ComplaintCenter'
 import { RevenuePage } from './pages/RevenuePage'
 import { SchedulePage } from './pages/SchedulePage'
 import { VenueDetailPage } from './pages/VenueDetailPage'
@@ -22,20 +24,20 @@ const NAV = [
   { path: '/bookings', label: 'Đơn đặt sân', icon: '✓' },
   { path: '/schedule', label: 'Lịch sân', icon: '▤' },
   { path: '/revenue', label: 'Doanh thu', icon: '↗' },
+  { path: '/complaints', label: 'Khiếu nại', icon: '⚑' },
   { path: '/profile', label: 'Hồ sơ chủ sân', icon: '◉' },
 ]
 
 type Session =
   | { state: 'checking' }
   | { state: 'anonymous'; message?: string }
+  | { state: 'locked'; lockedAt: string | null; reason: string | null }
   | { state: 'ready'; profile: OwnerProfile }
 
 export default function OwnerApp() {
   // Bỏ phần query (?venue=...) — trang tự đọc nếu cần.
   const path = useHashPath().split('?')[0]
-  const [session, setSession] = useState<Session>(() =>
-    sessionStorage.getItem('accessToken') ? { state: 'checking' } : { state: 'anonymous' },
-  )
+  const [session, setSession] = useState<Session>(initialSession)
 
   useEffect(() => {
     if (session.state !== 'checking') return
@@ -67,6 +69,15 @@ export default function OwnerApp() {
 
   if (session.state === 'checking') {
     return <div className="owner-center">Đang tải…</div>
+  }
+  if (session.state === 'locked') {
+    return (
+      <LockedOwnerPage
+        lockedAt={session.lockedAt}
+        reason={session.reason}
+        onLogout={() => { logout(); window.location.assign('/login') }}
+      />
+    )
   }
   if (session.state === 'anonymous') {
     if (new URLSearchParams(window.location.search).get('register') !== '1') {
@@ -153,7 +164,38 @@ function renderRoute(path: string) {
       return <SchedulePage />
     case 'revenue':
       return <RevenuePage />
+    case 'complaints':
+      return <ComplaintCenter mode="owner" />
     default:
       return <DashboardPage />
   }
+
+}
+
+function initialSession(): Session {
+  if (!sessionStorage.getItem('accessToken')) return { state: 'anonymous' }
+  try {
+    const raw = sessionStorage.getItem('authUser')
+    const user = raw
+      ? JSON.parse(raw) as {
+          roles?: string[]
+          status?: string
+          lockedAt?: string | null
+          lockedReason?: string | null
+        }
+      : null
+    if (
+      user?.roles?.includes('OWNER') &&
+      (user.status === 'LOCKED' || user.status === 'BLOCKED')
+    ) {
+      return {
+        state: 'locked',
+        lockedAt: user.lockedAt ?? null,
+        reason: user.lockedReason ?? null,
+      }
+    }
+  } catch {
+    return { state: 'checking' }
+  }
+  return { state: 'checking' }
 }

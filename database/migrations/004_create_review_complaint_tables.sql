@@ -25,6 +25,44 @@ CREATE TABLE "Complaint" (
   "resolvedAt" timestamptz
 );
 
+-- Dùng để lưu lại toàn bộ lịch sử xử lý khiếu nại
+CREATE TABLE "ComplaintHistory" (
+  "id" uuid PRIMARY KEY,
+  "complaintId" uuid NOT NULL,
+  "changedBy" uuid,
+  "oldStatus" varchar(30),
+  "newStatus" varchar(30) NOT NULL,
+  "note" text,
+  "changedAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT "ComplaintHistory_complaintId_fkey"
+    FOREIGN KEY ("complaintId")
+    REFERENCES "Complaint" ("id"),
+
+  CONSTRAINT "ComplaintHistory_changedBy_fkey"
+    FOREIGN KEY ("changedBy")
+    REFERENCES "User" ("id")
+);
+
+-- Admin, khách hàng và Chủ sân có thể trao đổi trực tiếp trong quá trình giải quyết khiếu
+CREATE TABLE "ComplaintMessage" (
+  "id" uuid PRIMARY KEY,
+  "complaintId" uuid NOT NULL,
+  "senderId" uuid NOT NULL,
+  "content" text NOT NULL,
+  "attachmentUrl" text,
+  "createdAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT "ComplaintMessage_complaintId_fkey"
+    FOREIGN KEY ("complaintId")
+    REFERENCES "Complaint" ("id"),
+
+  CONSTRAINT "ComplaintMessage_senderId_fkey"
+    FOREIGN KEY ("senderId")
+    REFERENCES "User" ("id")
+);
+
+
 CREATE TABLE "Notification" (
   "id" uuid PRIMARY KEY,
   "userId" uuid NOT NULL,

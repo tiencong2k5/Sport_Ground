@@ -903,3 +903,223 @@
     margin-right: 22px;
   }
 }
+
+.admin-complaint-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(140px, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-complaint-filters label,
+.admin-complaint-manage label,
+.admin-complaint-thread form label {
+  display: grid;
+  gap: 6px;
+  color: #647168;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-complaint-filters input,
+.admin-complaint-filters select,
+.admin-complaint-manage input,
+.admin-complaint-manage select,
+.admin-complaint-manage textarea,
+.admin-complaint-thread input,
+.admin-complaint-thread select,
+.admin-complaint-thread textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #e1e6e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #364139;
+  font: inherit;
+}
+
+.admin-complaint-filters > button { justify-self: start; }
+
+.admin-complaint-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid #eff1ef;
+  color: #758077;
+  font-size: 10px;
+}
+
+.admin-complaint-dialog {
+  width: min(940px, 100%);
+  max-height: 92vh;
+}
+
+.admin-complaint-dialog > a {
+  color: #c96128;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-complaint-detail-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-complaint-detail-heading small {
+  color: #7d887f;
+  font-size: 10px;
+}
+
+.admin-complaint-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.admin-complaint-parties article {
+  display: grid;
+  gap: 5px;
+  padding: 13px;
+  border: 1px solid #e9ede9;
+  border-radius: 8px;
+  background: #fbfcfb;
+}
+
+.admin-complaint-parties h3,
+.admin-complaint-manage h3,
+.admin-complaint-thread h3,
+.admin-complaint-history h3 {
+  margin: 0 0 4px;
+  color: #364139;
+  font-size: 12px;
+}
+
+.admin-complaint-parties span,
+.admin-complaint-parties strong {
+  color: #69756c;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.admin-complaint-manage,
+.admin-complaint-thread,
+.admin-complaint-history {
+  display: grid;
+  gap: 11px;
+  margin-top: 17px;
+  padding: 15px;
+  border: 1px solid #e9ede9;
+  border-radius: 9px;
+}
+
+.admin-complaint-manage textarea,
+.admin-complaint-thread textarea { resize: vertical; }
+
+.admin-complaint-thread article {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f7f9f7;
+}
+
+.admin-complaint-thread article header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #647168;
+  font-size: 10px;
+}
+
+.admin-complaint-thread article time,
+.admin-complaint-history time {
+  color: #8a948c;
+  font-size: 9px;
+}
+
+.admin-complaint-thread article p {
+  margin: 8px 0;
+  color: #4a574e;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.admin-complaint-thread article a {
+  color: #c96128;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.admin-complaint-history p {
+  margin: 0;
+  color: #657168;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.admin-muted { margin: 0; color: #7d887f; font-size: 10px; }
+
+.admin-lock-details,
+.admin-owner-impact {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 13px;
+  border: 1px solid #f0d7a4;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #69582f;
+  font-size: 10px;
+}
+
+.admin-owner-impact {
+  border-color: #e2e9e3;
+  background: #f7faf7;
+}
+
+.admin-owner-impact h3 { margin: 0 0 5px; }
+.admin-owner-impact p { margin: 0; line-height: 1.5; }
+
+.admin-owner-bookings {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.admin-owner-bookings > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px;
+  border-radius: 6px;
+  background: #fff;
+  color: #67736a;
+  font-size: 9px;
+}
+
+.admin-owner-bookings span { display: grid; gap: 4px; }
+.admin-owner-bookings small { color: #818d84; }
+
+.admin-user-lists { display: grid; gap: 16px; }
+
+@media (max-width: 760px) {
+  .admin-complaint-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-complaint-parties { grid-template-columns: 1fr; }
+  .admin-owner-bookings > div { flex-direction: column; }
+}
+
+@media (max-width: 480px) {
+  .admin-complaint-filters { grid-template-columns: 1fr; }
+  .admin-complaint-card-actions { align-items: flex-start; flex-direction: column; }
+  .admin-complaint-detail-heading { flex-direction: column; }
+  .admin-user-dialog { padding: 22px 15px; }
+}

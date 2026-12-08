@@ -1,6 +1,7 @@
 import { BookingHistoryPage } from '../bookings/BookingHistoryPage'
 import { FieldDetailPage } from '../fields/FieldDetailPage'
 import { FieldSearch } from '../fields/FieldSearch'
+import { ComplaintCenter } from '../complaints/ComplaintCenter'
 import { logout, useCurrentUser } from './auth.api'
 import { matchPath, useHashPath } from '../../lib/router'
 import './CustomerPortal.css'
@@ -21,6 +22,7 @@ export default function CustomerPortal() {
         <nav aria-label="Điều hướng khách hàng">
           <a href="/customer#/">Tìm sân</a>
           <a href="/customer#/bookings">Lịch đặt của tôi</a>
+          <a href="/customer#/complaints">Khiếu nại</a>
         </nav>
         <div className="customer-account">
           <span>{user?.name}</span>
@@ -39,6 +41,8 @@ export default function CustomerPortal() {
           />
         ) : matchPath('/bookings', path) ? (
           <BookingHistoryPage />
+        ) : matchPath('/complaints', path) ? (
+          <ComplaintCenter mode="customer" />
         ) : (
           <>
             <section className="customer-welcome">

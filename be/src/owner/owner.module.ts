@@ -10,6 +10,7 @@ import { ApprovedOwnerGuard } from './common/approved-owner.guard';
 import { OwnershipService } from './common/ownership.service';
 import { OwnerFieldsController } from './fields/owner-fields.controller';
 import { OwnerFieldsService } from './fields/owner-fields.service';
+import { CloudinaryService } from './fields/cloudinary.service';
 import { PricingController } from './pricing/pricing.controller';
 import { PricingService } from './pricing/pricing.service';
 import { OwnerRegistrationController } from './registration/owner-registration.controller';
@@ -41,6 +42,7 @@ import { VenuesService } from './venues/venues.service';
     OwnerRegistrationService,
     VenuesService,
     OwnerFieldsService,
+    CloudinaryService,
     PricingService,
     AvailabilityService,
     BlocksService,

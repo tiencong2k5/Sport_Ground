@@ -66,6 +66,7 @@ export interface OwnerField {
   isActive: boolean
   venueId: string
   slotDuration: number
+  imageUrls: string[]
   priceRules?: PriceRule[]
 }
 
@@ -289,8 +290,20 @@ export const deleteVenue = (venueId: string) =>
 export const setVenueHours = (venueId: string, days: OperatingHour[]) =>
   apiRequest<OperatingHour[]>(`/owner/venues/${id(venueId)}/hours`, json('PUT', { days }))
 
-export const createField = (venueId: string, input: FieldInput) =>
-  apiRequest<OwnerField>(`/owner/venues/${id(venueId)}/fields`, json('POST', input))
+export const createField = (venueId: string, input: FieldInput, image: File) => {
+  const body = new FormData()
+  body.append('name', input.name)
+  body.append('sportType', input.sportType)
+  body.append('pricePerHour', String(input.pricePerHour))
+  body.append('slotDuration', String(input.slotDuration ?? 60))
+  if (input.description) body.append('description', input.description)
+  body.append('image', image)
+  return apiRequest<OwnerField>(`/owner/venues/${id(venueId)}/fields`, {
+    ...auth,
+    method: 'POST',
+    body,
+  })
+}
 export const getField = (fieldId: string) => apiRequest<FieldDetail>(`/owner/fields/${id(fieldId)}`, auth)
 export const updateField = (fieldId: string, input: Partial<FieldInput>) =>
   apiRequest<OwnerField>(`/owner/fields/${id(fieldId)}`, json('PATCH', input))

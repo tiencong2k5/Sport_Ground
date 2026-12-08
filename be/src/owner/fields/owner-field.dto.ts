@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -36,12 +36,14 @@ export class CreateOwnerFieldDto {
   description?: string;
 
   /** Giá mặc định (VNĐ/giờ) khi khung giờ không khớp quy tắc giá nào. */
+  @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(100_000_000)
   pricePerHour: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsIn([30, 60, 90, 120])
   slotDuration?: number;
 }

@@ -222,3 +222,134 @@ UNION ALL SELECT 'SportField', COUNT(*) FROM "SportField"
 UNION ALL SELECT 'Booking', COUNT(*) FROM "Booking"
 UNION ALL SELECT 'BookingSlot', COUNT(*) FROM "BookingSlot"
 UNION ALL SELECT 'Review', COUNT(*) FROM "Review";
+
+
+
+-- =============================================
+-- SEED DATA: COMPLAINT
+-- Hệ thống đặt lịch sân thể thao
+-- Yêu cầu: Đã có dữ liệu Booking, User, Role
+-- =============================================
+
+BEGIN;
+
+WITH ranked_bookings AS (
+    SELECT
+        b."id",
+        b."userId",
+        ROW_NUMBER() OVER (
+            ORDER BY b."createdAt", b."id"
+        ) AS rn
+    FROM "Booking" b
+),
+
+admin_user AS (
+    SELECT u."id"
+    FROM "User" u
+    JOIN "UserRole" ur ON ur."userId" = u."id"
+    JOIN "Role" r ON r."id" = ur."roleId"
+    WHERE UPPER(r."name") = 'ADMIN'
+    LIMIT 1
+),
+
+complaint_cases AS (
+    SELECT *
+    FROM (VALUES
+        (
+            1,
+            'Chủ sân không cung cấp sân đúng giờ',
+            'Khách hàng phản ánh đã đặt sân thành công nhưng khi đến nơi, sân chưa được chuẩn bị và không thể sử dụng đúng thời gian đã đặt.',
+            'https://example.com/evidence/complaint-01.jpg',
+            'RESOLVED',
+            'Đã xác minh thông tin Booking và ghi nhận phản ánh có căn cứ. Admin đã yêu cầu Chủ sân giải trình và nhắc nhở về trách nhiệm cung cấp sân đúng thời gian.',
+            7,
+            2
+        ),
+        (
+            2,
+            'Sân thực tế không giống mô tả',
+            'Khách hàng phản ánh chất lượng sân thực tế không giống hình ảnh và thông tin được đăng tải trên hệ thống.',
+            'https://example.com/evidence/complaint-02.jpg',
+            'IN_PROGRESS',
+            NULL,
+            5,
+            NULL
+        ),
+        (
+            3,
+            'Phản ánh bị tính sai giá thuê sân',
+            'Khách hàng cho rằng tổng tiền thanh toán cao hơn mức giá hiển thị khi đặt sân. Đề nghị Admin kiểm tra quy tắc giá và chi tiết BookingSlot.',
+            NULL,
+            'WAITING_RESPONSE',
+            NULL,
+            3,
+            NULL
+        ),
+        (
+            4,
+            'Chủ sân tự ý hủy lịch đặt',
+            'Khách hàng phản ánh Chủ sân đã hủy lịch đặt sau khi Booking được xác nhận mà không có thông báo hoặc lý do thỏa đáng.',
+            'https://example.com/evidence/complaint-04.jpg',
+            'RESOLVED',
+            'Sau khi kiểm tra lịch sử trạng thái Booking và làm việc với Chủ sân, Admin xác nhận việc hủy lịch không đúng quy định. Đã ghi nhận vi phạm và gửi cảnh báo đến Chủ sân.',
+            10,
+            1
+        ),
+        (
+            5,
+            'Khiếu nại về chất lượng sân không có đủ căn cứ',
+            'Khách hàng phản ánh mặt sân không đạt chất lượng mong muốn nhưng chưa cung cấp hình ảnh hoặc bằng chứng cụ thể.',
+            NULL,
+            'OPEN',
+            NULL,
+            1,
+            NULL
+        )
+    ) AS c(
+        case_no,
+        title,
+        description,
+        evidence_url,
+        status,
+        resolution,
+        hours_ago,
+        resolved_hours_ago
+    )
+)
+
+INSERT INTO "Complaint" (
+    "id",
+    "bookingId",
+    "userId",
+    "assignedAdminId",
+    "title",
+    "description",
+    "evidenceUrl",
+    "status",
+    "resolution",
+    "createdAt",
+    "resolvedAt"
+)
+SELECT
+    gen_random_uuid(),
+    b."id",
+    b."userId",
+    (SELECT "id" FROM admin_user),
+    c.title,
+    c.description,
+    c.evidence_url,
+    c.status,
+    c.resolution,
+    CURRENT_TIMESTAMP - (c.hours_ago * INTERVAL '1 hour'),
+    CASE
+        WHEN c.resolved_hours_ago IS NOT NULL
+        THEN CURRENT_TIMESTAMP
+             - (c.resolved_hours_ago * INTERVAL '1 hour')
+        ELSE NULL
+    END
+FROM complaint_cases c
+JOIN ranked_bookings b
+    ON b.rn = c.case_no
+ORDER BY c.case_no;
+
+COMMIT;
