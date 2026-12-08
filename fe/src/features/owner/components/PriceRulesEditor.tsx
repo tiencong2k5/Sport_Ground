@@ -1,25 +1,19 @@
 import { useState } from 'react'
-import { getPriceQuote, setPriceRules, type DayType, type PriceQuote, type PriceRule } from '../owner.api'
+import { getPriceQuote, setPriceRules, type PriceQuote, type PriceRule } from '../owner.api'
 import {
   addDays,
   errorMessage,
   formatMoney,
-  minuteToTime,
-  timeToMinute,
   todayVn,
   vnLocalToIso,
 } from '../owner.format'
 import { FormField, Notice } from './ui'
 
-const DAY_TYPES: { type: DayType; title: string; hint: string }[] = [
-  { type: 'WEEKDAY', title: 'Ngày thường (Thứ 2 – Thứ 6)', hint: 'Ví dụ: giờ vàng 17:00–21:00' },
-  { type: 'WEEKEND', title: 'Cuối tuần (Thứ 7, Chủ nhật)', hint: 'Ví dụ: cả ngày cuối tuần, giờ vàng cuối tuần' },
-]
+const DAYS = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 
 type Row = PriceRule & { key: number }
 let nextKey = 1
 
-/** Bảng giá theo giờ: giá mặc định + các khung giá riêng (giờ vàng, cuối tuần…). */
 export function PriceRulesEditor({
   fieldId,
   defaultPrice,
@@ -40,18 +34,19 @@ export function PriceRulesEditor({
     setSaved('')
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   }
-  const add = (dayType: DayType, preset?: Partial<PriceRule>) => {
+  const add = () => {
     setSaved('')
     setRows((current) => [
       ...current,
       {
         key: nextKey++,
-        dayType,
-        startMinute: 17 * 60,
-        endMinute: 21 * 60,
+        name: 'Giờ vàng',
+        dayOfWeek: null,
+        startTime: '17:00',
+        endTime: '21:00',
         pricePerHour: Math.round((defaultPrice * 1.5) / 10_000) * 10_000,
-        label: 'Giờ vàng',
-        ...preset,
+        priority: 10,
+        status: 'ACTIVE',
       },
     ])
   }
@@ -62,14 +57,29 @@ export function PriceRulesEditor({
 
   const validate = (): string | null => {
     for (const row of rows) {
-      if (row.startMinute % 30 || row.endMinute % 30) return 'Giờ của khung giá phải tròn 30 phút.'
-      if (row.endMinute <= row.startMinute) return 'Giờ kết thúc khung giá phải sau giờ bắt đầu.'
+      if (!row.name.trim()) return 'Nhập tên quy tắc giá.'
+      const start = toMinute(row.startTime)
+      const end = row.endTime === '00:00' ? 1440 : toMinute(row.endTime)
+      if (start % 30 || end % 30) return 'Giờ của khung giá phải tròn 30 phút.'
+      if (end <= start) return 'Giờ kết thúc khung giá phải sau giờ bắt đầu.'
       if (!Number.isInteger(row.pricePerHour) || row.pricePerHour < 0) return 'Giá phải là số nguyên ≥ 0.'
     }
-    for (const { type, title } of DAY_TYPES) {
-      const sorted = rows.filter((row) => row.dayType === type).sort((a, b) => a.startMinute - b.startMinute)
-      for (let index = 1; index < sorted.length; index += 1) {
-        if (sorted[index].startMinute < sorted[index - 1].endMinute) return `${title}: các khung giá bị chồng giờ.`
+    for (let index = 0; index < rows.length; index += 1) {
+      for (let nextIndex = index + 1; nextIndex < rows.length; nextIndex += 1) {
+        const current = rows[index]
+        const next = rows[nextIndex]
+        if (
+          current.dayOfWeek !== next.dayOfWeek ||
+          (current.priority ?? 0) !== (next.priority ?? 0) ||
+          !dateRangesOverlap(current, next)
+        ) continue
+        const currentStart = toMinute(current.startTime)
+        const currentEnd = current.endTime === '00:00' ? 1440 : toMinute(current.endTime)
+        const nextStart = toMinute(next.startTime)
+        const nextEnd = next.endTime === '00:00' ? 1440 : toMinute(next.endTime)
+        if (currentStart < nextEnd && nextStart < currentEnd) {
+          return 'Các khung cùng thứ và độ ưu tiên bị chồng giờ.'
+        }
       }
     }
     return null
@@ -83,12 +93,15 @@ export function PriceRulesEditor({
     try {
       await setPriceRules(
         fieldId,
-        rows.map((row) => ({
-          dayType: row.dayType,
-          startMinute: row.startMinute,
-          endMinute: row.endMinute,
-          pricePerHour: row.pricePerHour,
-          label: row.label?.trim() || undefined,
+        rows.map((rule) => ({
+          name: rule.name,
+          dayOfWeek: rule.dayOfWeek,
+          startTime: rule.startTime,
+          endTime: rule.endTime,
+          pricePerHour: rule.pricePerHour,
+          priority: rule.priority,
+          effectiveFrom: rule.effectiveFrom || undefined,
+          effectiveTo: rule.effectiveTo || undefined,
         })),
       )
       setSaved('Đã lưu bảng giá.')
@@ -105,104 +118,104 @@ export function PriceRulesEditor({
       <Notice>{error}</Notice>
       <Notice tone="success">{saved}</Notice>
       <p className="owner-muted">
-        Khung giờ không thuộc khung giá nào sẽ tính theo giá mặc định <strong>{formatMoney(defaultPrice)}/giờ</strong>.
-        Đơn vắt qua nhiều khung được tính tách theo từng khung.
+        Quy tắc có độ ưu tiên cao hơn sẽ được dùng khi trùng thời gian. Chọn “Mọi ngày” để áp dụng mặc định; kết thúc
+        lúc 00:00 nghĩa là hết ngày.
       </p>
-      {DAY_TYPES.map(({ type, title, hint }) => {
-        const typeRows = rows.filter((row) => row.dayType === type).sort((a, b) => a.startMinute - b.startMinute)
-        return (
-          <div key={type} className="owner-price-group">
-            <div className="owner-price-group-header">
-              <h3>{title}</h3>
-              <span className="owner-muted">{hint}</span>
-            </div>
-            <PriceTimeline rows={typeRows} />
-            {typeRows.length > 0 && (
-              <table className="owner-table">
-                <thead>
-                  <tr>
-                    <th>Tên khung</th>
-                    <th>Từ</th>
-                    <th>Đến</th>
-                    <th>Giá (đ/giờ)</th>
-                    <th aria-label="Xóa" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {typeRows.map((row) => (
-                    <tr key={row.key}>
-                      <td>
-                        <input
-                          aria-label="Tên khung giá"
-                          value={row.label ?? ''}
-                          placeholder="Giờ vàng"
-                          maxLength={40}
-                          onChange={(event) => change(row.key, { label: event.target.value })}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label="Giờ bắt đầu"
-                          type="time"
-                          step={1800}
-                          value={minuteToTime(row.startMinute)}
-                          onChange={(event) => event.target.value && change(row.key, { startMinute: timeToMinute(event.target.value) })}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label="Giờ kết thúc"
-                          type="time"
-                          step={1800}
-                          value={row.endMinute === 1440 ? '23:59' : minuteToTime(row.endMinute)}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            if (value) change(row.key, { endMinute: value === '23:59' ? 1440 : timeToMinute(value) })
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label="Giá mỗi giờ"
-                          type="number"
-                          min={0}
-                          step={10000}
-                          value={row.pricePerHour}
-                          onChange={(event) => change(row.key, { pricePerHour: Number(event.target.value) })}
-                        />
-                      </td>
-                      <td>
-                        <button className="owner-button owner-button--small owner-button--danger" onClick={() => remove(row.key)}>
-                          Xóa
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      <div className="owner-table-wrap">
+        <table className="owner-table">
+          <thead>
+            <tr>
+              <th>Tên quy tắc</th>
+              <th>Thứ</th>
+              <th>Từ</th>
+              <th>Đến</th>
+              <th>Giá (đ/giờ)</th>
+              <th>Ưu tiên</th>
+              <th aria-label="Xóa" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <td>
+                  <input
+                    aria-label="Tên quy tắc giá"
+                    value={row.name}
+                    maxLength={150}
+                    onChange={(event) => change(row.key, { name: event.target.value })}
+                  />
+                </td>
+                <td>
+                  <select
+                    aria-label="Thứ áp dụng"
+                    value={row.dayOfWeek ?? 'all'}
+                    onChange={(event) =>
+                      change(row.key, {
+                        dayOfWeek: event.target.value === 'all' ? null : Number(event.target.value),
+                      })
+                    }
+                  >
+                    <option value="all">Mọi ngày</option>
+                    {DAYS.map((day, index) => (
+                      <option key={day} value={index}>{day}</option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    aria-label="Giờ bắt đầu"
+                    type="time"
+                    step={1800}
+                    value={row.startTime}
+                    onChange={(event) => change(row.key, { startTime: event.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label="Giờ kết thúc"
+                    type="time"
+                    step={1800}
+                    value={row.endTime}
+                    onChange={(event) => change(row.key, { endTime: event.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label="Giá mỗi giờ"
+                    type="number"
+                    min={0}
+                    step={10000}
+                    value={row.pricePerHour}
+                    onChange={(event) => change(row.key, { pricePerHour: Number(event.target.value) })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label="Độ ưu tiên"
+                    type="number"
+                    min={0}
+                    value={row.priority ?? 0}
+                    onChange={(event) => change(row.key, { priority: Number(event.target.value) })}
+                  />
+                </td>
+                <td>
+                  <button
+                    className="owner-button owner-button--small owner-button--danger"
+                    onClick={() => remove(row.key)}
+                  >
+                    Xóa
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr><td colSpan={7}>Chưa có quy tắc giá. Thêm một quy tắc để khách có thể đặt sân.</td></tr>
             )}
-            <div className="owner-form-actions owner-form-actions--start">
-              <button className="owner-button owner-button--small" onClick={() => add(type)}>
-                + Giờ vàng 17:00–21:00
-              </button>
-              <button
-                className="owner-button owner-button--small"
-                onClick={() =>
-                  add(type, {
-                    startMinute: 6 * 60,
-                    endMinute: 17 * 60,
-                    pricePerHour: defaultPrice,
-                    label: type === 'WEEKEND' ? 'Cuối tuần' : '',
-                  })
-                }
-              >
-                + Khung giá khác
-              </button>
-            </div>
-          </div>
-        )
-      })}
+          </tbody>
+        </table>
+      </div>
       <div className="owner-form-actions">
+        <button className="owner-button" onClick={add}>+ Thêm quy tắc giá</button>
         <button className="owner-button owner-button--primary" onClick={save} disabled={saving}>
           {saving ? 'Đang lưu…' : 'Lưu bảng giá'}
         </button>
@@ -212,33 +225,18 @@ export function PriceRulesEditor({
   )
 }
 
-/** Thanh 0h–24h tô màu các khung giá để dễ thấy chỗ trống / chồng nhau. */
-function PriceTimeline({ rows }: { rows: Row[] }) {
-  const max = Math.max(1, ...rows.map((row) => row.pricePerHour))
+function toMinute(time: string) {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+function dateRangesOverlap(first: PriceRule, second: PriceRule) {
   return (
-    <div className="owner-timeline" aria-hidden="true">
-      {rows.map((row) => (
-        <span
-          key={row.key}
-          className="owner-timeline-bar"
-          style={{
-            left: `${(row.startMinute / 1440) * 100}%`,
-            width: `${(Math.max(0, row.endMinute - row.startMinute) / 1440) * 100}%`,
-            opacity: 0.45 + 0.55 * (row.pricePerHour / max),
-          }}
-          title={`${row.label || 'Khung giá'} ${minuteToTime(row.startMinute)}–${minuteToTime(row.endMinute)}`}
-        />
-      ))}
-      {[0, 6, 12, 18, 24].map((hour) => (
-        <span key={hour} className="owner-timeline-tick" style={{ left: `${(hour / 24) * 100}%` }}>
-          {hour}h
-        </span>
-      ))}
-    </div>
+    (!first.effectiveTo || !second.effectiveFrom || first.effectiveTo >= second.effectiveFrom) &&
+    (!second.effectiveTo || !first.effectiveFrom || second.effectiveTo >= first.effectiveFrom)
   )
 }
 
-/** Thử tính giá một khoảng thời gian bằng chính API mà mục 1 sẽ dùng. */
 function PriceQuotePreview({ fieldId }: { fieldId: string }) {
   const [date, setDate] = useState(addDays(todayVn(), 1))
   const [start, setStart] = useState('16:00')
@@ -269,9 +267,7 @@ function PriceQuotePreview({ fieldId }: { fieldId: string }) {
         <FormField label="Đến">
           <input type="time" step={1800} value={end} onChange={(event) => setEnd(event.target.value)} />
         </FormField>
-        <button className="owner-button" onClick={run}>
-          Tính giá
-        </button>
+        <button className="owner-button" onClick={run}>Tính giá</button>
       </div>
       <Notice>{error}</Notice>
       {quote && (
@@ -280,8 +276,9 @@ function PriceQuotePreview({ fieldId }: { fieldId: string }) {
           <ul>
             {quote.segments.map((segment) => (
               <li key={`${segment.date}-${segment.startMinute}`}>
-                {minuteToTime(segment.startMinute)}–{minuteToTime(segment.endMinute)} ·{' '}
-                {segment.label ?? 'Giá mặc định'} · {formatMoney(segment.pricePerHour)}/giờ → {formatMoney(Math.round(segment.amount))}
+                {segment.startMinute === 1440 ? '24:00' : `${String(Math.floor(segment.startMinute / 60)).padStart(2, '0')}:${String(segment.startMinute % 60).padStart(2, '0')}`}
+                –{segment.endMinute === 1440 ? '24:00' : `${String(Math.floor(segment.endMinute / 60)).padStart(2, '0')}:${String(segment.endMinute % 60).padStart(2, '0')}`} ·{' '}
+                {segment.name} · {formatMoney(segment.pricePerHour)}/giờ → {formatMoney(Math.round(segment.amount))}
               </li>
             ))}
           </ul>

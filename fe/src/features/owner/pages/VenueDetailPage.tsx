@@ -61,8 +61,7 @@ export function VenueDetailPage({ venueId }: { venueId: string }) {
 
       <Card title="Giờ mở cửa & khung giờ hoạt động">
         <p className="owner-muted">
-          Mỗi ngày được chia thành các khung {data.slotMinutes} phút bắt đầu từ giờ mở cửa. Đổi độ dài khung trong phần
-          thông tin cụm sân.
+          Giờ hoạt động được lưu cho từng sân con; độ dài khung được cấu hình trong phần quản lý sân.
         </p>
         <HoursEditor
           key={`hours-${revision}`}

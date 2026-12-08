@@ -4,25 +4,24 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { BookingStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AvailabilityService } from '../availability/availability.service';
 import { OwnershipService } from '../common/ownership.service';
 import { addDays, vnDateMinuteToInstant } from '../common/vn-time';
-import { PricingService } from '../pricing/pricing.service';
 import { OwnerBookingQueryDto } from './owner-booking.dto';
 
 const bookingInclude = {
   user: { select: { id: true, name: true, email: true } },
   field: {
-    select: {
-      id: true,
-      name: true,
+    include: {
       sportType: true,
-      venue: { select: { id: true, name: true } },
+      complex: { select: { id: true, name: true } },
     },
   },
 } satisfies Prisma.BookingInclude;
+type OwnerBookingRecord = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
 
 @Injectable()
 export class OwnerBookingsService {
@@ -30,7 +29,6 @@ export class OwnerBookingsService {
     private readonly prisma: PrismaService,
     private readonly ownership: OwnershipService,
     private readonly availability: AvailabilityService,
-    private readonly pricing: PricingService,
   ) {}
 
   async findMine(ownerId: string, query: OwnerBookingQueryDto) {
@@ -38,12 +36,10 @@ export class OwnerBookingsService {
     const pageSize = query.pageSize ?? 20;
     const where: Prisma.BookingWhereInput = {
       field: {
-        venue: { ownerId, ...(query.venueId ? { id: query.venueId } : {}) },
+        complex: { ownerId, ...(query.venueId ? { id: query.venueId } : {}) },
         ...(query.fieldId ? { id: query.fieldId } : {}),
       },
       ...(query.status ? { status: query.status } : {}),
-      // Tab "Chờ duyệt" chỉ gồm đơn còn xử lý được (chưa qua giờ chơi), khớp với số trên trang tổng quan.
-      // Đơn chờ đã quá giờ vẫn xem được ở tab "Tất cả".
       ...(query.status === BookingStatus.PENDING ? { endAt: { gt: new Date() } } : {}),
       ...(query.from || query.to
         ? {
@@ -55,18 +51,17 @@ export class OwnerBookingsService {
         : {}),
     };
 
-    const [items, total] = await this.prisma.$transaction([
+    const [records, total] = await this.prisma.$transaction([
       this.prisma.booking.findMany({
         where,
         include: bookingInclude,
-        // Đơn chờ duyệt: gần nhất lên trước để xử lý kịp; còn lại: mới nhất lên trước.
         orderBy: { startAt: query.status === BookingStatus.PENDING ? 'asc' : 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
       this.prisma.booking.count({ where }),
     ]);
-    return { items, total, page, pageSize };
+    return { items: records.map((booking) => this.toOwnerBooking(booking)), total, page, pageSize };
   }
 
   async confirm(ownerId: string, bookingId: string) {
@@ -76,76 +71,127 @@ export class OwnerBookingsService {
       throw new BadRequestException('Đơn đã quá giờ chơi, không thể xác nhận');
     }
 
-    // Chốt giá tại thời điểm xác nhận nếu lúc đặt chưa lưu.
-    const totalPrice =
-      booking.totalPrice ??
-      (await this.pricing.quote(booking.fieldId, booking.startAt, booking.endAt)).totalPrice;
-
-    const { count } = await this.prisma.booking.updateMany({
-      where: { id: bookingId, status: BookingStatus.PENDING },
-      data: { status: BookingStatus.CONFIRMED, decidedAt: new Date(), totalPrice },
+    await this.prisma.$transaction(async (transaction) => {
+      const { count } = await transaction.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.PENDING },
+        data: {
+          status: BookingStatus.CONFIRMED,
+          confirmedBy: ownerId,
+          confirmedAt: new Date(),
+        },
+      });
+      if (count === 0) throw new ConflictException('Đơn vừa được xử lý ở nơi khác');
+      await transaction.bookingStatusHistory.create({
+        data: {
+          id: randomUUID(),
+          bookingId,
+          changedBy: ownerId,
+          oldStatus: BookingStatus.PENDING,
+          newStatus: BookingStatus.CONFIRMED,
+        },
+      });
     });
-    if (count === 0) throw new ConflictException('Đơn vừa được xử lý ở nơi khác');
-    return this.prisma.booking.findUniqueOrThrow({
+    const confirmed = await this.prisma.booking.findUniqueOrThrow({
       where: { id: bookingId },
       include: bookingInclude,
     });
+    return this.toOwnerBooking(confirmed);
   }
 
   async reject(ownerId: string, bookingId: string, reason: string) {
     const booking = await this.getOwnedBooking(ownerId, bookingId);
     this.assertPending(booking.status);
 
-    const { count } = await this.prisma.booking.updateMany({
-      where: { id: bookingId, status: BookingStatus.PENDING },
-      data: { status: BookingStatus.REJECTED, rejectReason: reason, decidedAt: new Date() },
+    await this.prisma.$transaction(async (transaction) => {
+      const { count } = await transaction.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.PENDING },
+        data: {
+          status: BookingStatus.REJECTED,
+          cancellationReason: reason,
+        },
+      });
+      if (count === 0) throw new ConflictException('Đơn vừa được xử lý ở nơi khác');
+      await transaction.bookingStatusHistory.create({
+        data: {
+          id: randomUUID(),
+          bookingId,
+          changedBy: ownerId,
+          oldStatus: BookingStatus.PENDING,
+          newStatus: BookingStatus.REJECTED,
+          reason,
+        },
+      });
     });
-    if (count === 0) throw new ConflictException('Đơn vừa được xử lý ở nơi khác');
-    return this.prisma.booking.findUniqueOrThrow({
+    const rejected = await this.prisma.booking.findUniqueOrThrow({
       where: { id: bookingId },
       include: bookingInclude,
     });
+    return this.toOwnerBooking(rejected);
   }
 
-  /** Lịch của một sân theo ngày × khung giờ, kèm chi tiết các đơn trong khoảng. */
   async fieldSchedule(ownerId: string, fieldId: string, from: string, to: string) {
     const field = await this.ownership.getOwnedField(ownerId, fieldId);
-    const days = await this.availability.getSchedule(fieldId, from, to, {
-      includeBookingIds: true,
-    });
-    const bookings = await this.prisma.booking.findMany({
-      where: {
-        fieldId,
-        startAt: { lt: vnDateMinuteToInstant(addDays(to, 1), 0) },
-        endAt: { gt: vnDateMinuteToInstant(from, 0) },
-      },
-      include: { user: bookingInclude.user },
-      orderBy: { startAt: 'asc' },
-    });
+    const [sportType, operatingHour, days, bookingRecords] = await Promise.all([
+      this.prisma.sportType.findUniqueOrThrow({ where: { id: field.sportTypeId } }),
+      this.prisma.operatingHour.findFirst({
+        where: { fieldId },
+        orderBy: { dayOfWeek: 'asc' },
+        select: { slotDuration: true },
+      }),
+      this.availability.getSchedule(fieldId, from, to, { includeBookingIds: true }),
+      this.prisma.booking.findMany({
+        where: {
+          fieldId,
+          startAt: { lt: vnDateMinuteToInstant(addDays(to, 1), 0) },
+          endAt: { gt: vnDateMinuteToInstant(from, 0) },
+        },
+        include: { user: bookingInclude.user },
+        orderBy: { startAt: 'asc' },
+      }),
+    ]);
+    const bookings = bookingRecords.map((booking) => ({
+      ...booking,
+      totalPrice: Number(booking.totalPrice),
+      rejectReason: booking.cancellationReason,
+    }));
     return {
-      field: { id: field.id, name: field.name, sportType: field.sportType },
-      venue: { id: field.venue.id, name: field.venue.name, slotMinutes: field.venue.slotMinutes },
+      field: { id: field.id, name: field.name, sportType: sportType.name },
+      venue: {
+        id: field.venue.id,
+        name: field.venue.name,
+        slotMinutes: operatingHour?.slotDuration ?? 60,
+      },
       days,
       bookings,
     };
   }
 
-  /** Lịch một ngày của tất cả sân con trong cụm (lưới sân × khung giờ). */
   async venueSchedule(ownerId: string, venueId: string, date: string) {
     const venue = await this.ownership.getOwnedVenue(ownerId, venueId);
     const fields = await this.prisma.sportField.findMany({
-      where: { venueId },
+      where: { complexId: venueId },
+      include: { sportType: true, operatingHours: { take: 1, orderBy: { dayOfWeek: 'asc' } } },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, sportType: true, isActive: true },
     });
     const schedules = await Promise.all(
       fields.map(async (field) => ({
-        field,
-        day: (await this.availability.getSchedule(field.id, date, date, { includeBookingIds: true }))[0],
+        field: {
+          id: field.id,
+          name: field.name,
+          sportType: field.sportType.name,
+          isActive: field.isActive,
+        },
+        day: (await this.availability.getSchedule(field.id, date, date, {
+          includeBookingIds: true,
+        }))[0],
       })),
     );
     return {
-      venue: { id: venue.id, name: venue.name, slotMinutes: venue.slotMinutes },
+      venue: {
+        id: venue.id,
+        name: venue.name,
+        slotMinutes: fields[0]?.operatingHours[0]?.slotDuration ?? 60,
+      },
       date,
       fields: schedules,
     };
@@ -153,7 +199,7 @@ export class OwnerBookingsService {
 
   private async getOwnedBooking(ownerId: string, bookingId: string) {
     const booking = await this.prisma.booking.findFirst({
-      where: { id: bookingId, field: { venue: { ownerId } } },
+      where: { id: bookingId, field: { complex: { ownerId } } },
     });
     if (!booking) throw new NotFoundException('Không tìm thấy đơn đặt sân');
     return booking;
@@ -163,5 +209,18 @@ export class OwnerBookingsService {
     if (status !== BookingStatus.PENDING) {
       throw new ConflictException(`Chỉ xử lý được đơn đang chờ duyệt (hiện tại: ${status})`);
     }
+  }
+
+  private toOwnerBooking(booking: OwnerBookingRecord) {
+    return {
+      ...booking,
+      totalPrice: Number(booking.totalPrice),
+      rejectReason: booking.cancellationReason,
+      field: {
+        ...booking.field,
+        sportType: booking.field.sportType.name,
+        venue: booking.field.complex,
+      },
+    };
   }
 }

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
+import { randomUUID } from 'node:crypto';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -21,6 +22,7 @@ export class ReviewsService {
       select: {
         id: true,
         fieldId: true,
+        field: { select: { complexId: true } },
         status: true,
         endAt: true,
         review: { select: { id: true } },
@@ -41,8 +43,10 @@ export class ReviewsService {
     try {
       return await this.prisma.review.create({
         data: {
+          id: randomUUID(),
+          updatedAt: new Date(),
           bookingId: booking.id,
-          fieldId: booking.fieldId,
+          complexId: booking.field.complexId,
           userId: user.userId,
           rating: input.rating,
           comment: input.comment || null,
@@ -64,7 +68,7 @@ export class ReviewsService {
     const limit = query.limit ?? 10;
     const [items, total] = await Promise.all([
       this.prisma.review.findMany({
-        where: { fieldId },
+        where: { status: 'VISIBLE', booking: { fieldId } },
         select: {
           id: true,
           rating: true,
@@ -76,14 +80,14 @@ export class ReviewsService {
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.review.count({ where: { fieldId } }),
+      this.prisma.review.count({ where: { status: 'VISIBLE', booking: { fieldId } } }),
     ]);
     return { items, total, page, limit };
   }
 
   async summaryForField(fieldId: string) {
     const result = await this.prisma.review.aggregate({
-      where: { fieldId },
+      where: { status: 'VISIBLE', booking: { fieldId } },
       _avg: { rating: true },
       _count: { _all: true },
     });

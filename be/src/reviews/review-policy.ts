@@ -6,7 +6,7 @@ export function canReview(
   now = new Date(),
 ) {
   return (
-    booking.status === BookingStatus.CONFIRMED &&
+    (booking.status === BookingStatus.CONFIRMED || booking.status === BookingStatus.COMPLETED) &&
     booking.endAt <= now &&
     !booking.review
   );

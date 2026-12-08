@@ -1,11 +1,11 @@
 import { apiRequest } from '../../lib/api'
+import { saveSession, type AuthResponse } from '../auth/auth.api'
 
 // ---------- Kiểu dữ liệu ----------
 
 export type OwnerStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
-export type DayType = 'WEEKDAY' | 'WEEKEND'
-export type OwnerBookingStatus = 'HOLD' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
-export type SlotStatus = 'available' | 'held' | 'pending' | 'booked' | 'blocked' | 'past'
+export type OwnerBookingStatus = 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'REJECTED' | 'CANCELLED'
+export type SlotStatus = 'available' | 'pending' | 'booked' | 'blocked' | 'held' | 'past'
 
 export interface OwnerProfile {
   businessName: string
@@ -17,9 +17,7 @@ export interface OwnerProfile {
   createdAt: string
 }
 
-export interface OwnerSession {
-  accessToken: string
-  user: { id: string; email: string; name: string; role: string }
+export interface OwnerSession extends AuthResponse {
   ownerProfile: OwnerProfile
 }
 
@@ -28,6 +26,7 @@ export interface OperatingHour {
   openMinute: number
   closeMinute: number
   isClosed: boolean
+  slotDuration?: number
 }
 
 export interface Venue {
@@ -47,11 +46,15 @@ export interface Venue {
 
 export interface PriceRule {
   id?: string
-  dayType: DayType
-  startMinute: number
-  endMinute: number
+  name: string
+  dayOfWeek: number | null
+  startTime: string
+  endTime: string
   pricePerHour: number
-  label?: string | null
+  effectiveFrom?: string | null
+  effectiveTo?: string | null
+  priority?: number
+  status?: string
 }
 
 export interface OwnerField {
@@ -62,6 +65,7 @@ export interface OwnerField {
   pricePerHour: number
   isActive: boolean
   venueId: string
+  slotDuration: number
   priceRules?: PriceRule[]
 }
 
@@ -87,9 +91,9 @@ export interface OwnerBooking {
   startAt: string
   endAt: string
   status: OwnerBookingStatus
-  totalPrice: number | null
+  totalPrice: number
   rejectReason: string | null
-  decidedAt: string | null
+  cancellationReason?: string | null
   createdAt: string
   user: { id: string; name: string; email: string }
   field: {
@@ -114,7 +118,7 @@ export interface Slot {
   endMinute: number
   label: string
   status: SlotStatus
-  price: number
+  price: number | null
   bookingId?: string
   blockId?: string
   blockReason?: string | null
@@ -171,11 +175,11 @@ export interface PriceQuote {
   totalPrice: number
   segments: {
     date: string
-    dayType: DayType
+    dayOfWeek: number
     startMinute: number
     endMinute: number
     pricePerHour: number
-    label: string | null
+    name: string
     amount: number
   }[]
 }
@@ -200,8 +204,6 @@ export interface VenueInput {
   city: string
   phone?: string
   description?: string
-  imageUrls?: string[]
-  slotMinutes?: number
   isActive?: boolean
 }
 
@@ -210,6 +212,7 @@ export interface FieldInput {
   sportType: string
   description?: string
   pricePerHour: number
+  slotDuration?: number
   isActive?: boolean
 }
 
@@ -263,7 +266,7 @@ export async function registerOwner(input: RegisterOwnerInput) {
     method: 'POST',
     body: JSON.stringify(input),
   })
-  sessionStorage.setItem('accessToken', session.accessToken)
+  saveSession(session)
   return session
 }
 

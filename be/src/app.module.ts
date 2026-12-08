@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { resolve } from 'node:path';
 import * as Joi from 'joi';
 import { AuthModule } from './auth/auth.module';
 import { BookingsModule } from './bookings/bookings.module';
@@ -9,11 +10,17 @@ import { OwnerModule } from './owner/owner.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { UsersModule } from './users/users.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: [
+        resolve(__dirname, '../../.env.local'),
+        resolve(__dirname, '../.env'),
+        resolve(__dirname, '../../.env'),
+      ],
       validationSchema: Joi.object({
         NODE_ENV: Joi.string()
           .valid('development', 'test', 'production')
@@ -21,8 +28,10 @@ import { UsersModule } from './users/users.module';
         PORT: Joi.number().port().default(3000),
         FRONTEND_ORIGIN: Joi.string().uri().default('http://localhost:5173'),
         DATABASE_URL: Joi.string().required(),
+        DATABASE_URL_UNPOOLED: Joi.string().optional(),
         JWT_SECRET: Joi.string().min(32).required(),
         JWT_EXPIRES_IN: Joi.string().default('1h'),
+        JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
       }),
     }),
     PrismaModule,
@@ -33,6 +42,7 @@ import { UsersModule } from './users/users.module';
     ReviewsModule,
     HealthModule,
     OwnerModule,
+    AdminModule,
   ],
 })
 export class AppModule {}

@@ -128,6 +128,11 @@ function App() {
           <span>sport<span className="brand-light">ground</span></span>
         </a>
         <div className="topbar-right">
+          <nav className="role-links" aria-label="Cổng đăng nhập">
+            <a href="/login?role=CUSTOMER">Khách đặt</a>
+            <a href="/owner">Chủ sân</a>
+            <a href="/admin">Admin</a>
+          </nav>
           <span className={`api-status api-status--${apiStatus}`}>
             <span className="status-dot" />
             {statusLabel}

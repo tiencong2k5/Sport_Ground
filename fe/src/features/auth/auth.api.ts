@@ -5,11 +5,18 @@ export interface AuthUser {
   id: string
   email: string
   name: string
-  role: 'USER' | 'OWNER' | 'ADMIN'
+  roles: string[]
+}
+
+export interface CurrentUser {
+  userId: string
+  email: string
+  roles: string[]
 }
 
 export interface AuthResponse {
   accessToken: string
+  refreshToken: string
   tokenType: 'Bearer'
   user: AuthUser
 }
@@ -17,6 +24,7 @@ export interface AuthResponse {
 export interface RegisterInput {
   email: string
   name: string
+  phone: string
   password: string
 }
 
@@ -29,8 +37,9 @@ const TOKEN_KEY = 'accessToken'
 const USER_KEY = 'authUser'
 const SESSION_EVENT = 'auth-session-change'
 
-function saveSession(session: AuthResponse) {
+export function saveSession(session: AuthResponse) {
   sessionStorage.setItem(TOKEN_KEY, session.accessToken)
+  sessionStorage.setItem('refreshToken', session.refreshToken)
   sessionStorage.setItem(USER_KEY, JSON.stringify(session.user))
   window.dispatchEvent(new Event(SESSION_EVENT))
 }
@@ -53,8 +62,15 @@ export async function login(input: LoginInput) {
   return session
 }
 
+export function getCurrentUser() {
+  return apiRequest<CurrentUser>('/auth/me', {
+    authenticated: true,
+  })
+}
+
 export function logout() {
   sessionStorage.removeItem(TOKEN_KEY)
+  sessionStorage.removeItem('refreshToken')
   sessionStorage.removeItem(USER_KEY)
   window.dispatchEvent(new Event(SESSION_EVENT))
 }

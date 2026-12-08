@@ -31,7 +31,7 @@ export function OwnerAuthPage({
     setError('')
     try {
       const session = await login({ email, password })
-      if ((session.user.role as string) !== 'OWNER') {
+      if (!session.user.roles.includes('OWNER')) {
         logout()
         setError('Tài khoản này không phải tài khoản chủ sân. Hãy đăng ký chủ sân.')
         return

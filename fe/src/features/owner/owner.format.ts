@@ -59,11 +59,11 @@ export const DAY_NAMES = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Th�
 export const DAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 
 export const BOOKING_STATUS_LABEL: Record<OwnerBookingStatus, string> = {
-  HOLD: 'Đang giữ chỗ',
   PENDING: 'Chờ duyệt',
   CONFIRMED: 'Đã xác nhận',
   REJECTED: 'Đã từ chối',
   CANCELLED: 'Khách hủy',
+  COMPLETED: 'Hoàn tất',
 }
 
 export const SLOT_STATUS_LABEL: Record<SlotStatus, string> = {

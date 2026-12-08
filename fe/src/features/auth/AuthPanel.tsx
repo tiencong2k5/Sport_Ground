@@ -14,6 +14,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPanelProps) {
   const [mode, setMode] = useState<Mode>('login')
   const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -21,6 +22,8 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
 
   function validate() {
     if (mode === 'register' && name.trim().length < 2) return 'Họ tên tối thiểu 2 ký tự.'
+    if (mode === 'register' && !/^(0|\+84)\d{9,10}$/.test(phone.trim())) return 'Số điện thoại không hợp lệ.'
+    if (mode === 'register' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(password)) return 'Mật khẩu cần chữ thường, chữ hoa và chữ số.'
     if (!EMAIL_PATTERN.test(email.trim())) return 'Email không hợp lệ.'
     if (password.length < 8) return 'Mật khẩu tối thiểu 8 ký tự.'
     return null
@@ -39,7 +42,7 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
       if (mode === 'login') {
         await login({ email: email.trim(), password })
       } else {
-        await register({ email: email.trim(), name: name.trim(), password })
+        await register({ email: email.trim(), name: name.trim(), phone: phone.trim(), password })
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể đăng nhập.')
@@ -85,6 +88,12 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
           autoComplete="email"
         />
       </label>
+      {mode === 'register' && (
+        <label className="search-field">
+          <span>Số điện thoại</span>
+          <input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" />
+        </label>
+      )}
       <label className="search-field">
         <span>Mật khẩu</span>
         <input

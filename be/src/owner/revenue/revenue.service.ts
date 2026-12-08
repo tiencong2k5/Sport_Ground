@@ -51,11 +51,11 @@ export class RevenueService {
     const rangeStart = vnDateMinuteToInstant(from, 0);
     const rangeEnd = vnDateMinuteToInstant(addDays(to, 1), 0);
     const filters = Prisma.sql`
-      v."ownerId" = ${ownerId}::uuid
+      c."ownerId" = ${ownerId}::uuid
       AND b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
       AND b."startAt" >= ${rangeStart}
       AND b."startAt" < ${rangeEnd}
-      ${query.venueId ? Prisma.sql`AND v."id" = ${query.venueId}::uuid` : Prisma.empty}
+      ${query.venueId ? Prisma.sql`AND c."id" = ${query.venueId}::uuid` : Prisma.empty}
       ${query.fieldId ? Prisma.sql`AND f."id" = ${query.fieldId}::uuid` : Prisma.empty}
     `;
     const format = groupBy === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
@@ -63,24 +63,24 @@ export class RevenueService {
     const [periodRows, fieldRows] = await Promise.all([
       this.prisma.$queryRaw<PeriodRow[]>`
         SELECT to_char(b."startAt" AT TIME ZONE 'Asia/Ho_Chi_Minh', ${format}) AS period,
-               COALESCE(SUM(b."totalPrice"), 0)::int AS revenue,
+               COALESCE(SUM(b."totalPrice"), 0)::float8 AS revenue,
                COUNT(*)::int AS bookings
         FROM "Booking" b
         JOIN "SportField" f ON f."id" = b."fieldId"
-        JOIN "Venue" v ON v."id" = f."venueId"
+        JOIN "CourtComplex" c ON c."id" = f."complexId"
         WHERE ${filters}
         GROUP BY period
         ORDER BY period`,
       this.prisma.$queryRaw<FieldRow[]>`
         SELECT f."id" AS "fieldId", f."name" AS "fieldName",
-               v."id" AS "venueId", v."name" AS "venueName",
-               COALESCE(SUM(b."totalPrice"), 0)::int AS revenue,
+               c."id" AS "venueId", c."name" AS "venueName",
+               COALESCE(SUM(b."totalPrice"), 0)::float8 AS revenue,
                COUNT(*)::int AS bookings
         FROM "Booking" b
         JOIN "SportField" f ON f."id" = b."fieldId"
-        JOIN "Venue" v ON v."id" = f."venueId"
+        JOIN "CourtComplex" c ON c."id" = f."complexId"
         WHERE ${filters}
-        GROUP BY f."id", f."name", v."id", v."name"
+        GROUP BY f."id", f."name", c."id", c."name"
         ORDER BY revenue DESC`,
     ]);
 
@@ -113,11 +113,13 @@ export class RevenueService {
         where: {
           status: BookingStatus.PENDING,
           endAt: { gt: new Date() },
-          field: { venue: { ownerId } },
+          field: { complex: { ownerId } },
         },
       }),
-      this.prisma.venue.count({ where: { ownerId, isActive: true } }),
-      this.prisma.sportField.count({ where: { isActive: true, venue: { ownerId } } }),
+      this.prisma.courtComplex.count({ where: { ownerId, status: 'ACTIVE' } }),
+      this.prisma.sportField.count({
+        where: { isActive: true, complex: { ownerId, status: 'ACTIVE' } },
+      }),
     ]);
     return {
       today: { revenue: todayStats.totalRevenue, bookings: todayStats.totalBookings },

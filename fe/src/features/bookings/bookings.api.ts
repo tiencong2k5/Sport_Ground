@@ -1,7 +1,7 @@
 import { apiRequest } from '../../lib/api'
 import type { SportField } from '../fields/fields.api'
 
-export type BookingStatus = 'HOLD' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
+export type BookingStatus = 'HOLD' | 'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'REJECTED' | 'CANCELLED'
 
 export interface Booking {
   id: string

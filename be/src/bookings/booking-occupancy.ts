@@ -5,16 +5,11 @@ export const HOLD_MINUTES = 5;
 
 /**
  * Điều kiện các đơn đang chiếm khung giờ của sân (dùng cho lịch trống, tìm kiếm, đặt sân):
- * đơn chờ duyệt / đã xác nhận, và đơn giữ chỗ chưa hết hạn.
+ * đơn chờ duyệt / đã xác nhận. Chỗ giữ tạm nằm trong bảng BookingHold.
  */
-export function occupyingBookingWhere(
-  now = new Date(),
-): Prisma.BookingWhereInput {
+export function occupyingBookingWhere(): Prisma.BookingWhereInput {
   return {
-    OR: [
-      { status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] } },
-      { status: BookingStatus.HOLD, holdExpiresAt: { gt: now } },
-    ],
+    status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
   };
 }
 

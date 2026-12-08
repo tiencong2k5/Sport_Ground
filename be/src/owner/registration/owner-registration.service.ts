@@ -4,12 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
-import {
-  OwnerStatus,
-  Prisma,
-  UserRole,
-} from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import { AuthService } from '../../auth/auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OwnerBusinessDto, RegisterOwnerDto } from './owner-registration.dto';
@@ -30,20 +27,41 @@ export class OwnerRegistrationService {
     const passwordHash = await bcrypt.hash(input.password, 12);
 
     try {
-      await this.prisma.user.create({
-        data: {
-          email,
-          name: input.name,
-          passwordHash,
-          role: UserRole.OWNER,
-          ownerProfile: {
-            create: {
-              businessName: input.businessName,
-              phone: input.phone,
-              address: input.address,
+      await this.prisma.$transaction(async (transaction) => {
+        const role = await transaction.role.upsert({
+          where: { name: 'OWNER' },
+          update: {},
+          create: {
+            id: randomUUID(),
+            name: 'OWNER',
+            description: 'Chủ sân',
+          },
+        });
+
+        await transaction.user.create({
+          data: {
+            id: randomUUID(),
+            email,
+            name: input.name.trim(),
+            phone: input.phone,
+            passwordHash,
+            roles: {
+              create: {
+                id: randomUUID(),
+                role: { connect: { id: role.id } },
+              },
+            },
+            ownerApplications: {
+              create: {
+                id: randomUUID(),
+                businessName: input.businessName,
+                representativeName: input.name.trim(),
+                businessPhone: input.phone,
+                businessAddress: input.address,
+              },
             },
           },
-        },
+        });
       });
     } catch (error) {
       if (
@@ -60,20 +78,29 @@ export class OwnerRegistrationService {
   }
 
   async getProfile(userId: string) {
-    const profile = await this.prisma.ownerProfile.findUnique({
+    const application = await this.prisma.ownerApplication.findFirst({
       where: { userId },
+      orderBy: { submittedAt: 'desc' },
       select: {
         businessName: true,
-        phone: true,
-        address: true,
+        businessPhone: true,
+        businessAddress: true,
         status: true,
-        rejectReason: true,
+        reviewReason: true,
         reviewedAt: true,
-        createdAt: true,
+        submittedAt: true,
       },
     });
-    if (!profile) throw new NotFoundException('Không có hồ sơ chủ sân');
-    return profile;
+    if (!application) throw new NotFoundException('Không có hồ sơ chủ sân');
+    return {
+      businessName: application.businessName,
+      phone: application.businessPhone,
+      address: application.businessAddress,
+      status: application.status,
+      rejectReason: application.reviewReason,
+      reviewedAt: application.reviewedAt,
+      createdAt: application.submittedAt,
+    };
   }
 
   /**
@@ -81,15 +108,20 @@ export class OwnerRegistrationService {
    * lần cập nhật này được coi là nộp lại và chuyển về chờ duyệt.
    */
   async updateProfile(userId: string, input: OwnerBusinessDto) {
-    const current = await this.getProfile(userId);
-    await this.prisma.ownerProfile.update({
+    const current = await this.prisma.ownerApplication.findFirst({
       where: { userId },
+      orderBy: { submittedAt: 'desc' },
+    });
+    if (!current) throw new NotFoundException('Không có hồ sơ chủ sân');
+
+    await this.prisma.ownerApplication.update({
+      where: { id: current.id },
       data: {
         businessName: input.businessName,
-        phone: input.phone,
-        address: input.address,
-        ...(current.status === OwnerStatus.REJECTED
-          ? { status: OwnerStatus.PENDING, rejectReason: null, reviewedAt: null }
+        businessPhone: input.phone,
+        businessAddress: input.address,
+        ...(current.status === 'REJECTED'
+          ? { status: 'PENDING', reviewReason: null, reviewedAt: null }
           : {}),
       },
     });

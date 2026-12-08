@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export const HISTORY_SCOPES = ['all', 'upcoming', 'past'] as const;
-export const HISTORY_STATUSES = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'] as const;
+export const HISTORY_STATUSES = ['PENDING', 'CONFIRMED', 'COMPLETED', 'REJECTED', 'CANCELLED'] as const;
 
 export class BookingHistoryQueryDto {
   /** upcoming: chưa diễn ra, past: đã diễn ra */

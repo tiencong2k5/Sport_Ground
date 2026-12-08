@@ -1,68 +1,173 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { occupyingBookingWhere } from '../../bookings/booking-occupancy';
+import { randomUUID } from 'node:crypto';
+import { BookingStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OwnershipService } from '../common/ownership.service';
-import { VenuesService } from '../venues/venues.service';
+import { ownerFieldInclude, toOwnerField } from '../common/owner-response';
 import { CreateOwnerFieldDto, UpdateOwnerFieldDto } from './owner-field.dto';
+
+const defaultOpen = 6 * 60;
+const defaultClose = 22 * 60;
 
 @Injectable()
 export class OwnerFieldsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ownership: OwnershipService,
-    private readonly venues: VenuesService,
   ) {}
 
   async findByVenue(ownerId: string, venueId: string) {
     await this.ownership.getOwnedVenue(ownerId, venueId);
-    return this.prisma.sportField.findMany({
-      where: { venueId },
-      include: { priceRules: { orderBy: [{ dayType: 'asc' }, { startMinute: 'asc' }] } },
+    const fields = await this.prisma.sportField.findMany({
+      where: { complexId: venueId },
+      include: ownerFieldInclude,
       orderBy: { name: 'asc' },
     });
+    return fields.map(toOwnerField);
   }
 
   async findOne(ownerId: string, fieldId: string) {
     await this.ownership.getOwnedField(ownerId, fieldId);
-    return this.prisma.sportField.findUniqueOrThrow({
+    const field = await this.prisma.sportField.findUniqueOrThrow({
       where: { id: fieldId },
-      include: {
-        venue: { include: { hours: { orderBy: { dayOfWeek: 'asc' } } } },
-        priceRules: { orderBy: [{ dayType: 'asc' }, { startMinute: 'asc' }] },
-      },
+      include: ownerFieldInclude,
     });
+    return {
+      ...toOwnerField(field),
+      venue: {
+        id: field.complex.id,
+        name: field.complex.name,
+        address: field.complex.address,
+        district: field.complex.district ?? '',
+        city: field.complex.province ?? '',
+        phone: field.complex.phone,
+        description: field.complex.description,
+        imageUrls: [],
+        isActive: field.complex.status === 'ACTIVE',
+        status: field.complex.status,
+      },
+    };
   }
 
   async create(ownerId: string, venueId: string, input: CreateOwnerFieldDto) {
-    const venue = await this.ownership.getOwnedVenue(ownerId, venueId);
+    await this.ownership.getOwnedVenue(ownerId, venueId);
     await this.assertUniqueName(venueId, input.name);
-    return this.prisma.sportField.create({
-      data: {
-        venueId,
-        name: input.name,
-        sportType: input.sportType,
-        description: input.description,
-        pricePerHour: input.pricePerHour,
-        location: this.venues.locationOf(venue),
-      },
+
+    const fieldId = await this.prisma.$transaction(async (transaction) => {
+      const sportType = await transaction.sportType.upsert({
+        where: { name: input.sportType.trim() },
+        update: {},
+        create: {
+          id: randomUUID(),
+          name: input.sportType.trim(),
+          status: 'ACTIVE',
+        },
+      });
+      const field = await transaction.sportField.create({
+        data: {
+          complexId: venueId,
+          sportTypeId: sportType.id,
+          name: input.name,
+          code: `${input.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-')}-${randomUUID().slice(0, 8)}`,
+          description: input.description,
+          operatingHours: {
+            create: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+              id: randomUUID(),
+              dayOfWeek,
+              openTime: this.minuteToTime(defaultOpen),
+              closeTime: this.minuteToTime(defaultClose),
+              slotDuration: input.slotDuration ?? 60,
+            })),
+          },
+          pricingRules: {
+            create: {
+              id: randomUUID(),
+              name: 'Base rate',
+              startTime: this.minuteToTime(0),
+              endTime: this.minuteToTime(24 * 60),
+              pricePerHour: input.pricePerHour,
+            },
+          },
+        },
+      });
+      return field.id;
     });
+    return this.findOne(ownerId, fieldId);
   }
 
   async update(ownerId: string, fieldId: string, input: UpdateOwnerFieldDto) {
     const field = await this.ownership.getOwnedField(ownerId, fieldId);
     if (input.name && input.name !== field.name) {
-      await this.assertUniqueName(field.venue.id, input.name, fieldId);
+      await this.assertUniqueName(field.complexId, input.name, fieldId);
     }
-    return this.prisma.sportField.update({ where: { id: fieldId }, data: input });
+
+    const updatedFieldId = await this.prisma.$transaction(async (transaction) => {
+      const data: {
+        name?: string;
+        description?: string;
+        isActive?: boolean;
+        sportTypeId?: string;
+      } = {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      };
+      if (input.sportType !== undefined) {
+        const sportType = await transaction.sportType.upsert({
+          where: { name: input.sportType.trim() },
+          update: {},
+          create: {
+            id: randomUUID(),
+            name: input.sportType.trim(),
+            status: 'ACTIVE',
+          },
+        });
+        data.sportTypeId = sportType.id;
+      }
+
+      const updated = await transaction.sportField.update({
+        where: { id: fieldId },
+        data,
+      });
+      if (input.slotDuration !== undefined) {
+        await transaction.operatingHour.updateMany({
+          where: { fieldId },
+          data: { slotDuration: input.slotDuration },
+        });
+      }
+      if (input.pricePerHour !== undefined) {
+        const baseRule = await transaction.pricingRule.findFirst({
+          where: { fieldId, name: 'Base rate', dayOfWeek: null },
+        });
+        if (baseRule) {
+          await transaction.pricingRule.update({
+            where: { id: baseRule.id },
+            data: { pricePerHour: input.pricePerHour },
+          });
+        } else {
+          await transaction.pricingRule.create({
+            data: {
+              id: randomUUID(),
+              fieldId,
+              name: 'Base rate',
+              startTime: this.minuteToTime(0),
+              endTime: this.minuteToTime(24 * 60),
+              pricePerHour: input.pricePerHour,
+            },
+          });
+        }
+      }
+      return updated.id;
+    });
+    return this.findOne(ownerId, updatedFieldId);
   }
 
-  /** Giống xóa cụm sân: chặn khi còn đơn sắp tới, giữ lại nếu đã có lịch sử đơn. */
   async remove(ownerId: string, fieldId: string) {
     await this.ownership.getOwnedField(ownerId, fieldId);
     const upcoming = await this.prisma.booking.count({
       where: {
         fieldId,
-        ...occupyingBookingWhere(),
+        status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
         endAt: { gt: new Date() },
       },
     });
@@ -71,23 +176,17 @@ export class OwnerFieldsService {
         `Sân còn ${upcoming} đơn sắp tới, hãy xử lý trước khi xóa`,
       );
     }
-
-    const hasHistory = await this.prisma.booking.count({ where: { fieldId } });
-    if (hasHistory > 0) {
-      await this.prisma.sportField.update({
-        where: { id: fieldId },
-        data: { isActive: false },
-      });
-      return { deleted: false, deactivated: true };
-    }
-    await this.prisma.sportField.delete({ where: { id: fieldId } });
-    return { deleted: true, deactivated: false };
+    await this.prisma.sportField.update({
+      where: { id: fieldId },
+      data: { isActive: false },
+    });
+    return { deleted: false, deactivated: true };
   }
 
-  private async assertUniqueName(venueId: string, name: string, exceptId?: string) {
+  private async assertUniqueName(complexId: string, name: string, exceptId?: string) {
     const duplicate = await this.prisma.sportField.findFirst({
       where: {
-        venueId,
+        complexId,
         name: { equals: name, mode: 'insensitive' },
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
@@ -96,5 +195,11 @@ export class OwnerFieldsService {
     if (duplicate) {
       throw new ConflictException(`Cụm sân đã có sân tên "${name}"`);
     }
+  }
+
+  private minuteToTime(minute: number) {
+    const date = new Date(0);
+    date.setUTCHours(Math.floor(minute / 60), minute % 60, 0, 0);
+    return date;
   }
 }

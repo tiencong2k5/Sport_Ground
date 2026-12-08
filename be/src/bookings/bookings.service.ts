@@ -1,213 +1,115 @@
-import {
-  BadRequestException,
-  ConflictException,
-  GoneException,
-  Injectable,
-  NotFoundException,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
-import { BookingStatus, Prisma } from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { BadRequestException, ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { BookingStatus, HoldStatus, Prisma } from '../generated/prisma/client';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
+import { PrismaService } from '../prisma/prisma.service';
+import { AvailabilityService } from '../owner/availability/availability.service';
+import { PricingService } from '../owner/pricing/pricing.service';
+import { vnDateMinuteToInstant } from '../owner/common/vn-time';
 import { validateSlotRange } from '../fields/schedule';
-import {
-  HOLD_MINUTES,
-  isOverlapViolation,
-  occupyingBookingWhere,
-  overlapsWhere,
-} from './booking-occupancy';
-import { canReview } from '../reviews/review-policy';
+import { HOLD_MINUTES, isOverlapViolation } from './booking-occupancy';
 import { checkCancellable } from './booking-policy';
+import { canReview } from '../reviews/review-policy';
 import { BookingContactDto } from './dto/booking-contact.dto';
 import { BookingHistoryQueryDto } from './dto/booking-history-query.dto';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { HoldBookingDto } from './dto/hold-booking.dto';
 
-type Transaction = Prisma.TransactionClient;
+const bookingInclude = {
+  field: { include: { complex: true, sportType: true } },
+  review: { select: { rating: true } },
+} satisfies Prisma.BookingInclude;
+type BookingRecord = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
 
 @Injectable()
-export class BookingsService implements OnModuleInit, OnModuleDestroy {
-  private cleanupTimer?: NodeJS.Timeout;
+export class BookingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly availability: AvailabilityService,
+    private readonly pricing: PricingService,
+  ) {}
 
-  constructor(private readonly prisma: PrismaService) {}
-
-  onModuleInit() {
-    // Dọn các đơn giữ chỗ đã hết hạn mỗi phút (lịch trống vẫn đúng nhờ điều kiện holdExpiresAt)
-    this.cleanupTimer = setInterval(() => {
-      void this.deleteExpiredHolds().catch(() => undefined);
-    }, 60_000);
-    this.cleanupTimer.unref();
-  }
-
-  onModuleDestroy() {
-    clearInterval(this.cleanupTimer);
-  }
-
-  /** Lịch sử đặt sân của khách, lọc theo sắp tới / đã qua và trạng thái */
   async findMine(user: AuthenticatedUser, query: BookingHistoryQueryDto = {}) {
     const now = new Date();
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
     const where: Prisma.BookingWhereInput = {
       userId: user.userId,
-      status: query.status ?? { not: BookingStatus.HOLD },
+      ...(query.status && { status: query.status }),
       ...(query.scope === 'upcoming' && { endAt: { gt: now } }),
       ...(query.scope === 'past' && { endAt: { lte: now } }),
     };
-
     const [items, total] = await Promise.all([
-      this.prisma.booking.findMany({
-        where,
-        include: { field: true, review: { select: { rating: true } } },
-        // Sắp tới: gần nhất lên đầu; còn lại: mới nhất lên đầu
+      this.prisma.booking.findMany({ where, include: bookingInclude,
         orderBy: { startAt: query.scope === 'upcoming' ? 'asc' : 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
+        skip: (page - 1) * limit, take: limit }),
       this.prisma.booking.count({ where }),
     ]);
-
-    return {
-      items: items.map((booking) => {
-        const check = checkCancellable(booking, now);
-        const hours =
-          (booking.endAt.getTime() - booking.startAt.getTime()) / 3_600_000;
-        return {
-          ...booking,
-          totalPrice: booking.totalPrice ?? Math.round(booking.field.pricePerHour * hours),
-          canCancel: check.allowed,
-          canReview: canReview(booking, now),
-          cancelBlockedReason: check.reason ?? null,
-        };
-      }),
-      total,
-      page,
-      limit,
-    };
+    return { items: items.map((booking) => this.toPublicBooking(booking, now)), total, page, limit };
   }
 
-  /** Giữ chỗ tạm HOLD_MINUTES phút cho các khung giờ liên tiếp đã chọn */
   async hold(user: AuthenticatedUser, input: HoldBookingDto) {
     const startAt = new Date(input.startAt);
     const endAt = new Date(input.endAt);
     this.assertBookableRange(startAt, endAt);
-    const fieldId = await this.getActiveFieldId(input.fieldId);
-
-    // Mỗi người chỉ giữ một chỗ tại một thời điểm: chọn lại thì bỏ chỗ giữ cũ
-    await this.prisma.booking.deleteMany({
-      where: { userId: user.userId, status: BookingStatus.HOLD },
-    });
-
-    return this.reserve(fieldId, startAt, endAt, (transaction) =>
-      transaction.booking.create({
-        data: {
-          userId: user.userId,
-          fieldId,
-          startAt,
-          endAt,
-          status: BookingStatus.HOLD,
-          holdExpiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
-        },
-        include: { field: true },
-      }),
-    );
-  }
-
-  /** Hoàn tất form đặt sân cho chỗ đang giữ: HOLD -> PENDING (chờ chủ sân xác nhận) */
-  async confirmHold(
-    user: AuthenticatedUser,
-    holdId: string,
-    input: BookingContactDto,
-  ) {
-    const now = new Date();
-    const { count } = await this.prisma.booking.updateMany({
-      where: {
-        id: holdId,
-        userId: user.userId,
-        status: BookingStatus.HOLD,
-        holdExpiresAt: { gt: now },
-      },
-      data: {
-        status: BookingStatus.PENDING,
-        holdExpiresAt: null,
-        contactName: input.contactName,
-        contactPhone: input.contactPhone,
-        note: input.note || null,
-      },
-    });
-    if (count === 0) {
-      const existing = await this.prisma.booking.findFirst({
-        where: { id: holdId, userId: user.userId },
-        select: { status: true },
+    const quote = await this.pricing.quote(input.fieldId, startAt, endAt);
+    return this.reserve(input.fieldId, async (transaction) => {
+      await transaction.bookingHold.updateMany({
+        where: { userId: user.userId, status: HoldStatus.ACTIVE }, data: { status: HoldStatus.RELEASED },
       });
-      if (!existing) throw new NotFoundException('Hold not found');
-      if (existing.status !== BookingStatus.HOLD) {
-        throw new ConflictException('This booking has already been submitted');
-      }
-      throw new GoneException(
-        'The hold has expired; please select the time slots again',
-      );
-    }
-    return this.prisma.booking.findUniqueOrThrow({
-      where: { id: holdId },
-      include: { field: true },
+      await this.availability.assertBookable(input.fieldId, startAt, endAt, transaction);
+      const hold = await transaction.bookingHold.create({ data: {
+        id: randomUUID(), userId: user.userId, fieldId: input.fieldId, startAt, endAt,
+        expiresAt: new Date(Date.now() + HOLD_MINUTES * 60_000),
+      } });
+      return { ...hold, status: 'HOLD', holdExpiresAt: hold.expiresAt, totalPrice: quote.totalPrice };
     });
   }
 
-  /** Bỏ chỗ đang giữ (khách đóng form / chọn khung khác) */
+  async confirmHold(user: AuthenticatedUser, holdId: string, input: BookingContactDto) {
+    const hold = await this.prisma.bookingHold.findFirst({ where: { id: holdId, userId: user.userId } });
+    if (!hold) throw new NotFoundException('Hold not found');
+    return this.reserve(hold.fieldId, async (transaction) => {
+      const { count } = await transaction.bookingHold.updateMany({
+        where: { id: holdId, userId: user.userId, status: HoldStatus.ACTIVE, expiresAt: { gt: new Date() } },
+        data: { status: HoldStatus.CONVERTED },
+      });
+      if (!count) throw new GoneException('The hold has expired or has already been submitted');
+      this.assertBookableRange(hold.startAt, hold.endAt);
+      await this.availability.assertBookable(hold.fieldId, hold.startAt, hold.endAt, transaction);
+      const booking = await this.writeBooking(transaction, user, { ...input, fieldId: hold.fieldId,
+        startAt: hold.startAt.toISOString(), endAt: hold.endAt.toISOString() });
+      await transaction.bookingHold.update({ where: { id: holdId }, data: { bookingId: booking.id } });
+      return booking;
+    });
+  }
+
   async releaseHold(user: AuthenticatedUser, holdId: string) {
-    await this.prisma.booking.deleteMany({
-      where: { id: holdId, userId: user.userId, status: BookingStatus.HOLD },
+    await this.prisma.bookingHold.updateMany({
+      where: { id: holdId, userId: user.userId, status: HoldStatus.ACTIVE }, data: { status: HoldStatus.RELEASED },
     });
   }
 
-  /** Khách hủy đơn theo quy định trong booking-policy */
-  async cancel(
-    user: AuthenticatedUser,
-    bookingId: string,
-    input: CancelBookingDto,
-  ) {
-    const booking = await this.prisma.booking.findFirst({
-      where: {
-        id: bookingId,
-        userId: user.userId,
-        status: { not: BookingStatus.HOLD },
-      },
-      select: { id: true, status: true, startAt: true },
-    });
-    if (!booking) {
-      throw new NotFoundException('Booking not found');
-    }
-    const check = checkCancellable(booking);
-    if (!check.allowed) {
-      throw new BadRequestException(check.reason);
-    }
-
-    // Điều kiện status trong where tránh hủy đè khi chủ sân vừa đổi trạng thái
-    const { count } = await this.prisma.booking.updateMany({
-      where: { id: booking.id, status: booking.status },
-      data: {
-        status: BookingStatus.CANCELLED,
-        cancelReason: input.reason || null,
-        cancelledAt: new Date(),
-      },
-    });
-    if (count === 0) {
-      throw new ConflictException(
-        'The booking status has changed; please reload',
-      );
-    }
-    return this.prisma.booking.findUniqueOrThrow({
-      where: { id: booking.id },
-      include: { field: true },
-    });
-  }
-
-  deleteExpiredHolds(now = new Date()) {
-    return this.prisma.booking.deleteMany({
-      where: { status: BookingStatus.HOLD, holdExpiresAt: { lte: now } },
+  async cancel(user: AuthenticatedUser, bookingId: string, input: CancelBookingDto) {
+    return this.prisma.$transaction(async (transaction) => {
+      const booking = await transaction.booking.findFirst({ where: { id: bookingId, userId: user.userId } });
+      if (!booking) throw new NotFoundException('Booking not found');
+      const check = checkCancellable(booking);
+      if (!check.allowed) throw new BadRequestException(check.reason);
+      const { count } = await transaction.booking.updateMany({
+        where: { id: booking.id, status: booking.status },
+        data: { status: BookingStatus.CANCELLED, cancellationReason: input.reason || null,
+          cancelledAt: new Date(), cancelledBy: user.userId },
+      });
+      if (!count) throw new ConflictException('The booking status has changed; please reload');
+      await transaction.bookingStatusHistory.create({ data: {
+        id: randomUUID(), bookingId, changedBy: user.userId, oldStatus: booking.status,
+        newStatus: BookingStatus.CANCELLED, reason: input.reason || null,
+      } });
+      return this.toPublicBooking(await transaction.booking.findUniqueOrThrow({
+        where: { id: bookingId }, include: bookingInclude,
+      }));
     });
   }
 
@@ -215,96 +117,62 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     const startAt = new Date(input.startAt);
     const endAt = new Date(input.endAt);
     this.assertBookableRange(startAt, endAt);
-    const fieldId = await this.getActiveFieldId(input.fieldId);
-
-    return this.reserve(fieldId, startAt, endAt, (transaction) =>
-      transaction.booking.create({
-        data: {
-          userId: user.userId,
-          fieldId,
-          startAt,
-          endAt,
-          contactName: input.contactName,
-          contactPhone: input.contactPhone,
-          note: input.note || null,
-        },
-        include: { field: true },
-      }),
-    );
-  }
-
-  private async getActiveFieldId(fieldId: string) {
-    const field = await this.prisma.sportField.findFirst({
-      where: { id: fieldId, isActive: true },
-      select: { id: true },
+    return this.reserve(input.fieldId, async (transaction) => {
+      await this.availability.assertBookable(input.fieldId, startAt, endAt, transaction);
+      return this.writeBooking(transaction, user, input);
     });
-    if (!field) {
-      throw new NotFoundException('Field not found');
-    }
-    return field.id;
   }
 
-  /**
-   * Chống đặt trùng 2 lớp:
-   * 1. Trong transaction Serializable kiểm tra trước có đơn giao khung giờ không (báo lỗi rõ ràng).
-   * 2. Exclusion constraint "Booking_no_overlap" ở database chặn tuyệt đối khi có request đồng thời.
-   */
-  private async reserve<T>(
-    fieldId: string,
-    startAt: Date,
-    endAt: Date,
-    write: (transaction: Transaction) => Promise<T>,
-  ): Promise<T> {
+  private async writeBooking(transaction: Prisma.TransactionClient, user: AuthenticatedUser, input: CreateBookingDto) {
+    const startAt = new Date(input.startAt);
+    const endAt = new Date(input.endAt);
+    const quote = await this.pricing.quote(input.fieldId, startAt, endAt);
+    const booking = await transaction.booking.create({
+      data: {
+        bookingCode: `SG-${randomUUID().toUpperCase()}`, userId: user.userId,
+        fieldId: input.fieldId, startAt, endAt,
+        totalDuration: (endAt.getTime() - startAt.getTime()) / 60_000,
+        totalPrice: quote.totalPrice, contactName: input.contactName, contactPhone: input.contactPhone,
+        customerNote: input.note || null,
+        slots: { create: quote.segments.map((segment) => ({
+          id: randomUUID(), startAt: vnDateMinuteToInstant(segment.date, segment.startMinute),
+          endAt: vnDateMinuteToInstant(segment.date, segment.endMinute),
+          unitPrice: segment.pricePerHour, subtotal: segment.amount,
+        })) },
+        statusHistory: { create: { id: randomUUID(), changedBy: user.userId,
+          newStatus: BookingStatus.PENDING, reason: 'Booking created' } },
+      }, include: bookingInclude,
+    });
+    return this.toPublicBooking(booking);
+  }
+
+  private toPublicBooking(booking: BookingRecord, now = new Date()) {
+    const check = checkCancellable(booking, now);
+    return { ...booking, totalPrice: Number(booking.totalPrice), note: booking.customerNote,
+      cancelReason: booking.cancellationReason,
+      field: { ...booking.field, sportType: booking.field.sportType.name,
+        location: [booking.field.complex.address, booking.field.complex.district, booking.field.complex.province]
+          .filter(Boolean).join(', ') },
+      canCancel: check.allowed, canReview: canReview(booking, now), cancelBlockedReason: check.reason ?? null };
+  }
+
+  private async reserve<T>(fieldId: string, write: (transaction: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     try {
-      return await this.prisma.$transaction(
-        async (transaction) => {
-          // Đơn HOLD hết hạn vẫn nằm trong exclusion constraint nên xóa trước khi đặt đè lên
-          await transaction.booking.deleteMany({
-            where: {
-              fieldId,
-              status: BookingStatus.HOLD,
-              holdExpiresAt: { lte: new Date() },
-              ...overlapsWhere(startAt, endAt),
-            },
-          });
-          const overlapping = await transaction.booking.findFirst({
-            where: {
-              fieldId,
-              ...occupyingBookingWhere(),
-              ...overlapsWhere(startAt, endAt),
-            },
-            select: { id: true },
-          });
-          if (overlapping) {
-            throw new ConflictException(
-              'The field is already booked for this time',
-            );
-          }
-          return write(transaction);
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
+      return await this.prisma.$transaction(async (transaction) => {
+        await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${fieldId}))`;
+        return write(transaction);
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
-      if (
-        (error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2034') ||
-        isOverlapViolation(error)
-      ) {
-        throw new ConflictException(
-          'The field was booked concurrently; please try another time',
-        );
+      if ((error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') || isOverlapViolation(error)) {
+        throw new ConflictException('The field was booked concurrently; please try another time');
       }
       throw error;
     }
   }
 
-  private assertBookableRange(startAt: Date, endAt: Date, now = new Date()) {
+  private assertBookableRange(startAt: Date, endAt: Date) {
     const message = validateSlotRange(startAt, endAt);
-    if (message) {
-      throw new BadRequestException(message);
-    }
-    if (startAt <= now) {
-      throw new BadRequestException('Cannot book a time slot in the past');
-    }
+    if (message) throw new BadRequestException(message);
+    if (startAt <= new Date()) throw new BadRequestException('Cannot book a time slot in the past');
   }
 }

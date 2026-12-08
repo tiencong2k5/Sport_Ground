@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BookingStatus } from '../generated/prisma/client';
-import {
-  occupyingBookingWhere,
-  overlapsWhere,
-} from '../bookings/booking-occupancy';
-import { PrismaService } from '../prisma/prisma.service';
+import { AvailabilityService as OwnerAvailabilityService } from '../owner/availability/availability.service';
 import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { FieldsService } from './fields.service';
 import {
@@ -12,10 +7,8 @@ import {
   OPEN_MINUTE,
   SLOT_MINUTES,
   addDays,
-  buildDaySlots,
   minuteToTime,
   vnDateString,
-  vnDateTime,
 } from './schedule';
 
 export type SlotStatus = 'available' | 'held' | 'booked' | 'past';
@@ -23,7 +16,7 @@ export type SlotStatus = 'available' | 'held' | 'booked' | 'past';
 @Injectable()
 export class AvailabilityService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly availability: OwnerAvailabilityService,
     private readonly fields: FieldsService,
   ) {}
 
@@ -31,50 +24,20 @@ export class AvailabilityService {
     const field = await this.fields.findById(fieldId);
     const from = query.from ?? vnDateString(now);
     const days = query.days ?? 7;
-    const rangeStart = vnDateTime(from, 0);
-    const rangeEnd = vnDateTime(addDays(from, days), 0);
-
-    const bookings = await this.prisma.booking.findMany({
-      where: {
-        fieldId: field.id,
-        ...occupyingBookingWhere(now),
-        ...overlapsWhere(rangeStart, rangeEnd),
-      },
-      select: { startAt: true, endAt: true, status: true },
-    });
-
-    const slotPrice = Math.round((field.pricePerHour * SLOT_MINUTES) / 60);
+    const schedule = await this.availability.getSchedule(field.id, from, addDays(from, days - 1));
+    const firstDay = schedule.find((day) => day.slots.length > 0);
 
     return {
       fieldId: field.id,
       from,
       days,
-      openTime: minuteToTime(OPEN_MINUTE),
-      closeTime: minuteToTime(CLOSE_MINUTE),
-      slotMinutes: SLOT_MINUTES,
-      grid: Array.from({ length: days }, (_, index) => {
-        const date = addDays(from, index);
-        return {
-          date,
-          slots: buildDaySlots(date).map((slot) => {
-            let status: SlotStatus = 'available';
-            const overlapping = bookings.filter(
-              (booking) =>
-                booking.startAt < slot.endAt && booking.endAt > slot.startAt,
-            );
-            if (slot.startAt <= now) {
-              status = 'past';
-            } else if (
-              overlapping.some((booking) => booking.status !== BookingStatus.HOLD)
-            ) {
-              status = 'booked';
-            } else if (overlapping.length > 0) {
-              status = 'held';
-            }
-            return { ...slot, status, price: slotPrice };
-          }),
-        };
-      }),
+      openTime: minuteToTime(firstDay?.openMinute ?? OPEN_MINUTE),
+      closeTime: minuteToTime(firstDay?.closeMinute ?? CLOSE_MINUTE),
+      slotMinutes: firstDay ? firstDay.slots[0].endMinute - firstDay.slots[0].startMinute : SLOT_MINUTES,
+      grid: schedule.map((day) => ({ date: day.date, slots: day.slots.map((slot) => ({
+        ...slot, startTime: minuteToTime(slot.startMinute), endTime: minuteToTime(slot.endMinute),
+        status: slot.status === 'pending' || slot.status === 'blocked' ? 'booked' : slot.status,
+      })) })),
     };
   }
 }

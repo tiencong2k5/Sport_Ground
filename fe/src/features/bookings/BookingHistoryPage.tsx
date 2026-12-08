@@ -22,6 +22,7 @@ const STATUS_LABEL: Record<BookingHistoryItem['status'], string> = {
   HOLD: 'Đang giữ chỗ',
   PENDING: 'Chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
+  COMPLETED: 'Hoàn tất',
   REJECTED: 'Đã từ chối',
   CANCELLED: 'Đã hủy',
 }

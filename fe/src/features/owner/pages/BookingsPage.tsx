@@ -5,7 +5,14 @@ import { getOwnerBookings, getVenues, type OwnerBookingStatus } from '../owner.a
 import { BOOKING_STATUS_LABEL, formatDateTime, formatMoney, formatRange } from '../owner.format'
 import { useAsync } from '../useAsync'
 
-const TABS: (OwnerBookingStatus | 'ALL')[] = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'ALL']
+const TABS: (OwnerBookingStatus | 'ALL')[] = [
+  'PENDING',
+  'CONFIRMED',
+  'COMPLETED',
+  'REJECTED',
+  'CANCELLED',
+  'ALL',
+]
 const PAGE_SIZE = 20
 
 export function BookingsPage() {
