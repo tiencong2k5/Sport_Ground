@@ -12,6 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed:owner": "nest build && node dist/owner/dev/seed-owner.js",
+    "db:seed:owner:reset": "nest build && node dist/owner/dev/seed-owner.js --reset",
     "owner:approve": "nest build && node dist/owner/dev/approve-owner.js",
     "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/owner/pricing/price-calculator.spec.js",
     "test": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test \"dist/test/**/*.spec.js\"",

@@ -7,15 +7,18 @@ export function BookingActions({
   booking,
   onDone,
 }: {
-  booking: Pick<OwnerBooking, 'id' | 'status'>
+  booking: Pick<OwnerBooking, 'id' | 'status' | 'endAt'>
   onDone: (message: string) => void
 }) {
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [now] = useState(() => Date.now())
 
   if (booking.status !== 'PENDING') return null
+  // Đơn đã qua giờ chơi thì không xác nhận được nữa, chỉ còn từ chối để dọn danh sách.
+  const expired = new Date(booking.endAt).getTime() <= now
 
   const run = async (action: () => Promise<unknown>, message: string) => {
     setBusy(true)
@@ -58,13 +61,17 @@ export function BookingActions({
 
   return (
     <div className="owner-row-actions">
-      <button
-        className="owner-button owner-button--small owner-button--primary"
-        disabled={busy}
-        onClick={() => run(() => confirmBooking(booking.id), 'Đã xác nhận đơn.')}
-      >
-        Xác nhận
-      </button>
+      {expired ? (
+        <span className="owner-muted">Đã quá giờ chơi</span>
+      ) : (
+        <button
+          className="owner-button owner-button--small owner-button--primary"
+          disabled={busy}
+          onClick={() => run(() => confirmBooking(booking.id), 'Đã xác nhận đơn.')}
+        >
+          Xác nhận
+        </button>
+      )}
       <button className="owner-button owner-button--small" disabled={busy} onClick={() => setRejecting(true)}>
         Từ chối
       </button>

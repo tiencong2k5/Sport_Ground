@@ -1350,6 +1350,7 @@
 }
 
 .owner-auth-intro .eyebrow {
+  display: flex;
   margin-top: 48px;
 }
 

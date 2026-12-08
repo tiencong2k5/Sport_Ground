@@ -1,6 +1,8 @@
 /**
  * Dữ liệu mẫu cho mục 2 (chỉ dùng khi phát triển cục bộ).
- * Chạy: npm run db:seed:owner   (chạy lại nhiều lần không bị nhân đôi dữ liệu)
+ * Chạy: npm run db:seed:owner         (chạy lại nhiều lần không bị nhân đôi dữ liệu)
+ *       npm run db:seed:owner:reset   (xóa mọi cụm sân của chủ sân demo rồi tạo lại,
+ *                                      để lịch đặt mẫu tính lại theo ngày hôm nay – dùng trước buổi demo)
  *
  * Tài khoản tạo ra:
  *   Chủ sân (đã duyệt): owner.demo@sportground.test / OwnerDemo@2026
@@ -55,6 +57,15 @@ async function main() {
         passwordHash: await bcrypt.hash(CUSTOMER.password, 12),
       },
     });
+
+    if (process.argv.includes('--reset')) {
+      // Đơn đặt giữ khóa ngoại Restrict tới sân nên phải xóa trước; cụm sân xóa kéo theo sân, giá, giờ, lịch khóa.
+      const removedBookings = await prisma.booking.deleteMany({
+        where: { field: { venue: { ownerId: owner.id } } },
+      });
+      const removedVenues = await prisma.venue.deleteMany({ where: { ownerId: owner.id } });
+      console.log(`Đã xóa ${removedVenues.count} cụm sân và ${removedBookings.count} đơn của chủ sân demo.`);
+    }
 
     if (await prisma.venue.findFirst({ where: { ownerId: owner.id, name: VENUE_NAME } })) {
       console.log('Dữ liệu mẫu đã tồn tại, bỏ qua tạo cụm sân.');
