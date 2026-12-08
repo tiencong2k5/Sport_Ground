@@ -108,7 +108,9 @@ export class OwnerFieldsService {
       await this.cloudinary.deleteImage(uploadedImage.publicId).catch(() => undefined);
       throw error;
     }
-    return this.findOne(ownerId, fieldId);
+    // The caller refreshes the venue after creation; returning the full detail here
+    // would repeat ownership and relation queries without adding useful information.
+    return { id: fieldId };
   }
 
   async update(ownerId: string, fieldId: string, input: UpdateOwnerFieldDto) {

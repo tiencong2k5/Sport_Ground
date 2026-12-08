@@ -1,5 +1,6 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
 let refreshRequest: Promise<string | null> | null = null
+const inFlightGets = new Map<string, Promise<unknown>>()
 
 export class ApiError extends Error {
   public readonly status: number
@@ -19,9 +20,32 @@ type ApiOptions = Omit<RequestInit, 'headers'> & {
   authenticated?: boolean
 }
 
-export async function apiRequest<T>(
+export function apiRequest<T>(
   path: string,
-  { authenticated = false, headers, ...options }: ApiOptions = {},
+  requestOptions: ApiOptions = {},
+): Promise<T> {
+  const method = (requestOptions.method ?? 'GET').toUpperCase()
+  if (method !== 'GET') return performApiRequest<T>(path, requestOptions)
+
+  const token = requestOptions.authenticated
+    ? sessionStorage.getItem('accessToken') ?? ''
+    : ''
+  const requestKey = `${token}:${path}`
+  const pending = inFlightGets.get(requestKey)
+  if (pending) return pending as Promise<T>
+
+  const request = performApiRequest<T>(path, requestOptions)
+  inFlightGets.set(requestKey, request)
+  request.then(
+    () => inFlightGets.delete(requestKey),
+    () => inFlightGets.delete(requestKey),
+  )
+  return request
+}
+
+async function performApiRequest<T>(
+  path: string,
+  { authenticated = false, headers, ...options }: ApiOptions,
 ): Promise<T> {
   const send = (token?: string) => {
     const requestHeaders = new Headers(headers)
@@ -49,13 +73,16 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null)
-    const message =
-      typeof payload === 'object' &&
-      payload !== null &&
-      'message' in payload &&
-      typeof payload.message === 'string'
+    const apiMessage =
+      typeof payload === 'object' && payload !== null && 'message' in payload
         ? payload.message
-        : `API request failed (${response.status})`
+        : undefined
+    const message =
+      typeof apiMessage === 'string'
+        ? apiMessage
+        : Array.isArray(apiMessage) && apiMessage.every((item) => typeof item === 'string')
+          ? apiMessage.join('. ')
+          : `API request failed (${response.status})`
     throw new ApiError(message, response.status)
   }
 

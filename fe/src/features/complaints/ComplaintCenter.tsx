@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, apiRequest } from '../../lib/api'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
 import { getMyBookings, type BookingHistoryItem } from '../bookings/bookings.api'
+import { getStoredAuthUser } from '../auth/auth.api'
 import './complaints.css'
 
 export interface ComplaintRecord {
@@ -51,6 +53,8 @@ export interface ComplaintRecord {
     createdAt: string
     sender: { id: string; name: string; email: string }
   }[]
+  messageCount?: number
+  historyCount?: number
 }
 
 type Props = { mode: 'customer' | 'owner' }
@@ -75,22 +79,33 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 export function ComplaintCenter({ mode }: Props) {
-  const [complaints, setComplaints] = useState<ComplaintRecord[]>([])
-  const [bookings, setBookings] = useState<BookingHistoryItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const userId = getStoredAuthUser()?.id ?? 'unknown'
+  const complaintsCacheKey = `sport-ground:complaints:${mode}:${userId}`
+  const bookingsCacheKey = `sport-ground:complaint-bookings:${userId}`
+  const [complaints, setComplaints] = useState<ComplaintRecord[]>(() => readDataCache<ComplaintRecord[]>(complaintsCacheKey) ?? [])
+  const [bookings, setBookings] = useState<BookingHistoryItem[]>(() => readDataCache<BookingHistoryItem[]>(bookingsCacheKey) ?? [])
+  const [loading, setLoading] = useState(() => !readDataCache<ComplaintRecord[]>(complaintsCacheKey))
+  const [bookingsLoading, setBookingsLoading] = useState(() => mode === 'customer' && !readDataCache<BookingHistoryItem[]>(bookingsCacheKey))
   const [acting, setActing] = useState(false)
   const [error, setError] = useState('')
 
   const reload = useCallback(async () => {
-    const [nextComplaints, nextBookings] = await Promise.all([
-      apiRequest<ComplaintRecord[]>('/complaints', { authenticated: true }),
-      mode === 'customer'
-        ? getMyBookings({ scope: 'all', limit: 50 }).then(({ items }) => items)
-        : Promise.resolve([]),
-    ])
-    setComplaints(nextComplaints)
-    setBookings(nextBookings)
-  }, [mode])
+    const complaintRequest = apiRequest<ComplaintRecord[]>('/complaints', { authenticated: true })
+      .then((nextComplaints) => {
+        setComplaints(nextComplaints)
+        writeDataCache(complaintsCacheKey, nextComplaints)
+        setLoading(false)
+      })
+    const bookingRequest = mode === 'customer'
+      ? getMyBookings({ scope: 'all', limit: 50 }).then(({ items }) => {
+          setBookings(items)
+          writeDataCache(bookingsCacheKey, items)
+          setBookingsLoading(false)
+          return items
+        })
+      : Promise.resolve([])
+    await Promise.all([complaintRequest, bookingRequest])
+  }, [mode, complaintsCacheKey, bookingsCacheKey])
 
   useEffect(() => {
     let active = true
@@ -100,7 +115,10 @@ export function ComplaintCenter({ mode }: Props) {
         if (active) setError(errorMessage(caught))
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (active) {
+          setLoading(false)
+          setBookingsLoading(false)
+        }
       })
     return () => { active = false }
   }, [reload])
@@ -138,8 +156,6 @@ export function ComplaintCenter({ mode }: Props) {
     ).then(() => formElement.reset()).catch(() => undefined)
   }
 
-  if (loading) return <div className="complaint-center-loading">Đang tải khiếu nại…</div>
-
   return (
     <section className="complaint-center">
       <header className="complaint-center-heading">
@@ -159,6 +175,7 @@ export function ComplaintCenter({ mode }: Props) {
           <label>
             Đơn đặt sân
             <select name="bookingId" required defaultValue="">
+              {bookingsLoading && <option value="" disabled>Đang tải đơn đặt sân…</option>}
               <option value="" disabled>Chọn đơn đặt liên quan</option>
               {bookings.map((booking) => (
                 <option key={booking.id} value={booking.id}>
@@ -196,6 +213,7 @@ export function ComplaintCenter({ mode }: Props) {
 
       <div className="complaint-center-list">
         <h2>{mode === 'customer' ? 'Khiếu nại của bạn' : 'Khiếu nại liên quan đến sân'}</h2>
+        {loading && !complaints.length && <p className="complaint-muted">Đang tải khiếu nại…</p>}
         {complaints.map((complaint) => (
           <ComplaintThread
             key={complaint.id}
@@ -212,7 +230,7 @@ export function ComplaintCenter({ mode }: Props) {
             }
           />
         ))}
-        {!complaints.length && <p className="complaint-empty">Chưa có khiếu nại nào.</p>}
+        {!loading && !complaints.length && <p className="complaint-empty">Chưa có khiếu nại nào.</p>}
       </div>
     </section>
   )

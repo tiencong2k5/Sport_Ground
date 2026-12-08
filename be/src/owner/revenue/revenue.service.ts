@@ -105,34 +105,79 @@ export class RevenueService {
 
   /** Số liệu nhanh cho trang tổng quan của chủ sân. */
   async getOverview(ownerId: string) {
-    const today = toVnParts(new Date()).date;
-    const [todayStats, monthStats, pending, venues, fields, maintenanceFields] = await Promise.all([
-      this.getRevenue(ownerId, { groupBy: 'day', from: today, to: today }),
-      this.getRevenue(ownerId, { groupBy: 'day' }),
-      this.prisma.booking.count({
-        where: {
-          status: BookingStatus.PENDING,
-          endAt: { gt: new Date() },
-          field: { complex: { ownerId } },
-        },
-      }),
-      this.prisma.courtComplex.count({ where: { ownerId, status: 'ACTIVE' } }),
-      this.prisma.sportField.count({
-        where: { isActive: true, complex: { ownerId, status: 'ACTIVE' } },
-      }),
-      this.prisma.sportField.count({ where: {
-        isActive: true,
-        complex: { ownerId, status: 'ACTIVE' },
-        blocks: { some: { status: 'ACTIVE', startAt: { lte: new Date() }, endAt: { gt: new Date() } } },
-      } }),
-    ]);
+    const now = new Date();
+    const today = toVnParts(now).date;
+    const dayStart = vnDateMinuteToInstant(today, 0);
+    const dayEnd = vnDateMinuteToInstant(addDays(today, 1), 0);
+    const monthStart = vnDateMinuteToInstant(`${today.slice(0, 7)}-01`, 0);
+    const nextMonthStart = vnDateMinuteToInstant(addDays(endOfMonth(today), 1), 0);
+    const [stats] = await this.prisma.$queryRaw<Array<{
+      todayRevenue: number;
+      todayBookings: number;
+      monthRevenue: number;
+      monthBookings: number;
+      pendingBookings: number;
+      activeVenues: number;
+      activeFields: number;
+      maintenanceFields: number;
+    }>>`
+      SELECT
+        COALESCE(SUM(b."totalPrice") FILTER (
+          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+            AND b."startAt" >= ${dayStart} AND b."startAt" < ${dayEnd}
+        ), 0)::float8 AS "todayRevenue",
+        COUNT(*) FILTER (
+          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+            AND b."startAt" >= ${dayStart} AND b."startAt" < ${dayEnd}
+        )::int AS "todayBookings",
+        COALESCE(SUM(b."totalPrice") FILTER (
+          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+            AND b."startAt" >= ${monthStart} AND b."startAt" < ${nextMonthStart}
+        ), 0)::float8 AS "monthRevenue",
+        COUNT(*) FILTER (
+          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+            AND b."startAt" >= ${monthStart} AND b."startAt" < ${nextMonthStart}
+        )::int AS "monthBookings",
+        (
+          SELECT COUNT(*)::int
+          FROM "Booking" pending
+          JOIN "SportField" pendingField ON pendingField."id" = pending."fieldId"
+          JOIN "CourtComplex" pendingComplex ON pendingComplex."id" = pendingField."complexId"
+          WHERE pendingComplex."ownerId" = ${ownerId}::uuid
+            AND pending."status" = ${BookingStatus.PENDING}::"BookingStatus"
+            AND pending."endAt" > ${now}
+        ) AS "pendingBookings",
+        (
+          SELECT COUNT(*)::int FROM "CourtComplex" c
+          WHERE c."ownerId" = ${ownerId}::uuid AND c."status" = 'ACTIVE'
+        ) AS "activeVenues",
+        (
+          SELECT COUNT(*)::int
+          FROM "SportField" sf JOIN "CourtComplex" c ON c."id" = sf."complexId"
+          WHERE c."ownerId" = ${ownerId}::uuid AND c."status" = 'ACTIVE' AND sf."isActive" = TRUE
+        ) AS "activeFields",
+        (
+          SELECT COUNT(DISTINCT sf."id")::int
+          FROM "SportField" sf JOIN "CourtComplex" c ON c."id" = sf."complexId"
+          WHERE c."ownerId" = ${ownerId}::uuid AND c."status" = 'ACTIVE' AND sf."isActive" = TRUE
+            AND EXISTS (
+              SELECT 1 FROM "CourtBlock" block
+              WHERE block."fieldId" = sf."id" AND block."status" = 'ACTIVE'
+                AND block."startAt" <= ${now} AND block."endAt" > ${now}
+            )
+        ) AS "maintenanceFields"
+      FROM "Booking" b
+      JOIN "SportField" f ON f."id" = b."fieldId"
+      JOIN "CourtComplex" c ON c."id" = f."complexId"
+      WHERE c."ownerId" = ${ownerId}::uuid
+    `;
     return {
-      today: { revenue: todayStats.totalRevenue, bookings: todayStats.totalBookings },
-      month: { revenue: monthStats.totalRevenue, bookings: monthStats.totalBookings },
-      pendingBookings: pending,
-      activeVenues: venues,
-      activeFields: fields,
-      maintenanceFields,
+      today: { revenue: stats.todayRevenue, bookings: stats.todayBookings },
+      month: { revenue: stats.monthRevenue, bookings: stats.monthBookings },
+      pendingBookings: stats.pendingBookings,
+      activeVenues: stats.activeVenues,
+      activeFields: stats.activeFields,
+      maintenanceFields: stats.maintenanceFields,
     };
   }
 }

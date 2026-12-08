@@ -74,11 +74,15 @@ export class CloudinaryService {
   }
 
   private credentials() {
-    const cloudName = this.config.get<string>('CLOUDINARY_CLOUD_NAME');
-    const apiKey = this.config.get<string>('CLOUDINARY_API_KEY');
-    const apiSecret = this.config.get<string>('CLOUDINARY_API_SECRET');
+    // Environment values copied from deployment dashboards often contain
+    // accidental spaces; never include those in Cloudinary's signed request.
+    const cloudName = this.config.get<string>('CLOUDINARY_CLOUD_NAME')?.trim();
+    const apiKey = this.config.get<string>('CLOUDINARY_API_KEY')?.trim();
+    const apiSecret = this.config.get<string>('CLOUDINARY_API_SECRET')?.trim();
     if (!cloudName || !apiKey || !apiSecret) {
-      throw new ServiceUnavailableException('Chưa cấu hình Cloudinary cho chức năng tải ảnh');
+      throw new ServiceUnavailableException(
+        'Chưa cấu hình Cloudinary. Hãy đặt CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY và CLOUDINARY_API_SECRET trong môi trường backend rồi khởi động lại API.',
+      );
     }
     return { cloudName, apiKey, apiSecret };
   }

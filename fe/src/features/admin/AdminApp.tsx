@@ -784,7 +784,7 @@ function ComplaintCard({
         )}
       </div>
       <div className="admin-complaint-card-actions">
-        <span>{item.messages.length} tin nhắn · {item.history.length} mốc lịch sử</span>
+        <span>{item.messageCount ?? item.messages.length} tin nhắn · {item.historyCount ?? item.history.length} mốc lịch sử</span>
         <button type="button" className="admin-action-secondary" disabled={acting} onClick={() => onOpen(item.id)}>
           Mở hồ sơ xử lý
         </button>

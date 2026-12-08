@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api'
 import { getCurrentUser, getRoleHome, getStoredAuthUser, logout } from '../auth/auth.api'
 import { RoleLoginPage } from '../auth/RoleLoginPage'
-import { getOwnerProfile, type OwnerProfile } from './owner.api'
+import { getOwnerBookings, getOwnerProfile, getOverview, type OwnerProfile } from './owner.api'
 import { useHashPath } from './navigation'
 import { errorMessage } from './owner.format'
 import { readDataCache, writeDataCache } from '../../lib/data-cache'
@@ -39,13 +39,23 @@ export default function OwnerApp() {
   // Bỏ phần query (?venue=...) — trang tự đọc nếu cần.
   const path = useHashPath().split('?')[0]
   const [session, setSession] = useState<Session>(initialSession)
+  const bootstrapStarted = useRef(false)
 
   useEffect(() => {
+    if (bootstrapStarted.current) return
     if (session.state !== 'checking' && session.state !== 'ready') return
+    bootstrapStarted.current = true
     const storedUser = getStoredAuthUser()
     if (storedUser && !storedUser.roles.includes('OWNER')) {
       window.location.replace(getRoleHome(storedUser.roles))
       return
+    }
+    if (storedUser?.roles.includes('OWNER') && path === '/') {
+      const ownerCache = `sport-ground:owner:${storedUser.id}`
+      void getOverview().then((overview) => writeDataCache(`${ownerCache}:overview`, overview)).catch(() => undefined)
+      void getOwnerBookings({ status: 'PENDING', pageSize: 5 })
+        .then((pending) => writeDataCache(`${ownerCache}:pending`, pending))
+        .catch(() => undefined)
     }
     const profileRequest = storedUser?.roles.includes('OWNER')
       ? getOwnerProfile()
@@ -99,7 +109,10 @@ export default function OwnerApp() {
     return (
       <OwnerAuthPage
         message={session.message}
-        onSignedIn={(profile) => setSession({ state: 'ready', profile })}
+        onSignedIn={(profile) => {
+          bootstrapStarted.current = true
+          setSession({ state: 'ready', profile })
+        }}
       />
     )
   }

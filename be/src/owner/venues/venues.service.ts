@@ -94,8 +94,9 @@ export class VenuesService {
       await this.cloudinary.deleteImage(uploaded.publicId).catch(() => undefined);
       throw error;
     }
-    const venue = await this.prisma.courtComplex.findUniqueOrThrow({ where: { id: venueId }, include: venueInclude });
-    return this.toVenue(venue);
+    // The create form only needs the new identifier to navigate to its detail page.
+    // Avoid a second, fully joined read of every field, image, price and operating hour.
+    return { id: venueId };
   }
 
   async update(ownerId: string, venueId: string, input: UpdateVenueDto) {

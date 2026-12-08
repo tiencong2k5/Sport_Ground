@@ -59,6 +59,37 @@ const complaintDetails = {
   },
 } satisfies Prisma.ComplaintInclude;
 
+const complaintListDetails = {
+  user: { select: { id: true, name: true, email: true, phone: true } },
+  assignedAdmin: { select: { id: true, name: true, email: true } },
+  booking: {
+    select: {
+      id: true,
+      bookingCode: true,
+      status: true,
+      startAt: true,
+      endAt: true,
+      totalPrice: true,
+      field: {
+        select: {
+          id: true,
+          name: true,
+          complex: {
+            select: {
+              id: true,
+              name: true,
+              address: true,
+              ownerId: true,
+              owner: { select: { id: true, name: true, email: true, phone: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+  _count: { select: { history: true, messages: true } },
+} satisfies Prisma.ComplaintInclude;
+
 @Injectable()
 export class ComplaintsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -78,7 +109,7 @@ export class ComplaintsService {
       where,
       include: complaintDetails,
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: 200,
     });
   }
 
@@ -213,7 +244,7 @@ export class ComplaintsService {
     });
   }
 
-  listAdminComplaints(query: ComplaintsQueryDto) {
+  async listAdminComplaints(query: ComplaintsQueryDto) {
     const search = query.search?.trim();
     const searchOr: Prisma.ComplaintWhereInput[] = [];
     if (search) {
@@ -244,12 +275,19 @@ export class ComplaintsService {
         : {}),
       ...(searchOr.length ? { OR: searchOr } : {}),
     };
-    return this.prisma.complaint.findMany({
+    const complaints = await this.prisma.complaint.findMany({
       where,
-      include: complaintDetails,
+      include: complaintListDetails,
       orderBy: { createdAt: 'desc' },
-      take: 200,
+      take: 100,
     });
+    return complaints.map(({ _count, ...complaint }) => ({
+      ...complaint,
+      history: [],
+      messages: [],
+      historyCount: _count.history,
+      messageCount: _count.messages,
+    }));
   }
 
   async getAdminComplaint(complaintId: string) {
