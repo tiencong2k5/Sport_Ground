@@ -274,6 +274,7 @@ $env:DATABASE_URL = "postgresql://sport_ground:sport_ground@localhost:5432/sport
 npm run db:generate
 npm run db:deploy
 npm run db:seed:owner      # tạo chủ sân đã duyệt + cụm sân + đơn mẫu
+npm run db:seed:owner:reset   # trước buổi demo: xóa cụm sân của chủ sân demo rồi tạo lại, đơn mẫu tính theo ngày hôm nay
 npm run test:owner         # test tính giá / giờ VN
 npm run start:dev
 ```

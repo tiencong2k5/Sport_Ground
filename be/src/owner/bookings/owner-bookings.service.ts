@@ -42,6 +42,9 @@ export class OwnerBookingsService {
         ...(query.fieldId ? { id: query.fieldId } : {}),
       },
       ...(query.status ? { status: query.status } : {}),
+      // Tab "Chờ duyệt" chỉ gồm đơn còn xử lý được (chưa qua giờ chơi), khớp với số trên trang tổng quan.
+      // Đơn chờ đã quá giờ vẫn xem được ở tab "Tất cả".
+      ...(query.status === BookingStatus.PENDING ? { endAt: { gt: new Date() } } : {}),
       ...(query.from || query.to
         ? {
             startAt: {
