@@ -24,6 +24,7 @@ import {
   type AdminUser,
   type AdminUserDetails,
 } from './admin.api'
+import { AnalyticsSection } from './AnalyticsSection'
 import './admin.css'
 import { NotificationBell } from '../notifications/NotificationBell'
 
@@ -567,6 +568,8 @@ function DashboardPanel({
           </article>
         ))}
       </section>
+
+      <AnalyticsSection />
 
       <div className="admin-dashboard-columns">
         <section className="admin-panel">

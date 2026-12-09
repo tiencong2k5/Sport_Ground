@@ -251,3 +251,16 @@ export const sendAdminComplaintMessage = (
       attachmentUrl: attachmentUrl || undefined,
     }),
   })
+
+export interface AdminAnalytics {
+  days: number
+  daily: { day: string; bookings: number; revenue: number }[]
+  byStatus: { status: string; count: number }[]
+  bySport: { sport: string; bookings: number; revenue: number }[]
+  topVenues: { venue: string; bookings: number; revenue: number }[]
+  complaintsByStatus: { status: string; count: number }[]
+  signups: { day: string; count: number }[]
+}
+
+export const getAdminAnalytics = (days: number) =>
+  apiRequest<AdminAnalytics>(`/admin/analytics?days=${days}`, { authenticated: true })

@@ -29,6 +29,11 @@ export class AdminController {
     return this.admin.getDashboard();
   }
 
+  @Get('analytics')
+  getAnalytics(@Query('days') days?: string) {
+    return this.admin.getAnalytics(days ? Number(days) : undefined);
+  }
+
   @Get('owners')
   listOwners() {
     return this.admin.listOwners();
