@@ -14,6 +14,41 @@ import { ReviewOwnerApplicationDto } from './dto/review-owner-application.dto';
 export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getAnalytics(rawDays?: number) {
+    const days = Math.min(Math.max(Math.trunc(rawDays ?? 30) || 30, 7), 180);
+    const since = new Date(Date.now() - days * 86_400_000);
+    const [daily, byStatus, bySport, topVenues, complaintsByStatus, signups] =
+      await Promise.all([
+        this.prisma.$queryRaw<{ day: string; bookings: number; revenue: number }[]>`
+          SELECT to_char(date_trunc('day', "startAt" AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
+                 COUNT(*)::int AS bookings,
+                 COALESCE(SUM("totalPrice") FILTER (WHERE status IN ('CONFIRMED','COMPLETED')), 0)::float AS revenue
+          FROM "Booking" WHERE "startAt" >= ${since} AND "startAt" <= now()
+          GROUP BY 1 ORDER BY 1`,
+        this.prisma.$queryRaw<{ status: string; count: number }[]>`
+          SELECT status::text AS status, COUNT(*)::int AS count FROM "Booking"
+          WHERE "startAt" >= ${since} GROUP BY 1 ORDER BY 2 DESC`,
+        this.prisma.$queryRaw<{ sport: string; bookings: number; revenue: number }[]>`
+          SELECT st.name AS sport, COUNT(*)::int AS bookings,
+                 COALESCE(SUM(b."totalPrice") FILTER (WHERE b.status IN ('CONFIRMED','COMPLETED')), 0)::float AS revenue
+          FROM "Booking" b JOIN "SportField" f ON f.id = b."fieldId"
+          JOIN "SportType" st ON st.id = f."sportTypeId"
+          WHERE b."startAt" >= ${since} GROUP BY 1 ORDER BY 3 DESC`,
+        this.prisma.$queryRaw<{ venue: string; bookings: number; revenue: number }[]>`
+          SELECT c.name AS venue, COUNT(*)::int AS bookings,
+                 COALESCE(SUM(b."totalPrice") FILTER (WHERE b.status IN ('CONFIRMED','COMPLETED')), 0)::float AS revenue
+          FROM "Booking" b JOIN "SportField" f ON f.id = b."fieldId"
+          JOIN "CourtComplex" c ON c.id = f."complexId"
+          WHERE b."startAt" >= ${since} GROUP BY 1 ORDER BY 3 DESC LIMIT 8`,
+        this.prisma.$queryRaw<{ status: string; count: number }[]>`
+          SELECT status, COUNT(*)::int AS count FROM "Complaint" GROUP BY 1 ORDER BY 2 DESC`,
+        this.prisma.$queryRaw<{ day: string; count: number }[]>`
+          SELECT to_char(date_trunc('day', "createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count
+          FROM "User" WHERE "createdAt" >= ${since} GROUP BY 1 ORDER BY 1`,
+      ]);
+    return { days, daily, byStatus, bySport, topVenues, complaintsByStatus, signups };
+  }
+
   async getDashboard() {
     const [
       totalUsers,
