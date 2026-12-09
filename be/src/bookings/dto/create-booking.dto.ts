@@ -1,6 +1,7 @@
 import { IsDateString, IsUUID } from 'class-validator';
+import { BookingNoteDto } from './booking-note.dto';
 
-export class CreateBookingDto {
+export class CreateBookingDto extends BookingNoteDto {
   @IsUUID()
   fieldId: string;
 

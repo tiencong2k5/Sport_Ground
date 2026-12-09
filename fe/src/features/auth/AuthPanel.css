@@ -1,0 +1,47 @@
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid #e4e9e1;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.auth-panel h3 {
+  margin: 0;
+  color: #244432;
+  font-size: 15px;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: #f0f4ef;
+}
+
+.auth-tabs button {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #6b7b70;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-tabs button[aria-selected='true'] {
+  background: #fff;
+  color: #1b7347;
+  box-shadow: 0 1px 3px rgb(34 65 43 / 12%);
+}
+
+.form-error {
+  margin: 0;
+  color: #a2412c;
+  font-size: 12px;
+}

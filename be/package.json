@@ -10,9 +10,19 @@
     "lint": "eslint \"src/**/*.ts\"",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "db:seed:owner": "nest build && node dist/owner/dev/seed-owner.js",
+    "db:seed:owner:reset": "nest build && node dist/owner/dev/seed-owner.js --reset",
+    "owner:approve": "nest build && node dist/owner/dev/approve-owner.js",
+    "test:auth": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/auth/auth.service.spec.js",
+    "test:complaint": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/complaints/complaint-policy.spec.js dist/test/auth/auth.service.spec.js",
+    "test:booking": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/bookings/booking-policy.spec.js dist/test/owner/pricing/price-calculator.spec.js",
+    "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/owner/pricing/price-calculator.spec.js",
+    "db:seed:fields": "nest build && node dist/fields/dev/seed-fields.js",
+    "smoke:realtime": "node scripts/realtime-smoke.mjs"
   },
   "dependencies": {
+    "@neon/realtime": "^0.2.3",
     "@nestjs/common": "^11.1.0",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.1.0",

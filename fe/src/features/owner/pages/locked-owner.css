@@ -1,0 +1,116 @@
+.owner-locked-page {
+  min-height: 100vh;
+  padding: 18px clamp(16px, 5vw, 72px) 48px;
+  background: #f3f6f3;
+  color: #17241d;
+  font-family: 'Be Vietnam Pro', 'Segoe UI', sans-serif;
+}
+
+.owner-locked-header {
+  display: flex;
+  max-width: 1280px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 auto 26px;
+}
+
+.owner-locked-header .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #0c3622;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.owner-locked-header .brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 12px;
+  background: #c6f05a;
+  font-size: 22px;
+}
+
+.owner-locked-header .brand-light { font-weight: 500; }
+
+.owner-locked-notice {
+  display: flex;
+  max-width: 1280px;
+  gap: 20px;
+  margin: 0 auto 24px;
+  padding: 26px;
+  border: 1px solid #f0d7a4;
+  border-radius: 18px;
+  background: #fffaf0;
+  box-shadow: 0 10px 24px rgb(22 44 31 / 4%);
+}
+
+.owner-locked-notice h1 {
+  margin: 0 0 8px;
+  font-size: clamp(23px, 3vw, 32px);
+}
+
+.owner-locked-notice p { margin: 8px 0 0; line-height: 1.6; }
+
+.owner-locked-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3d996;
+  color: #664600;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.owner-appeal-layout {
+  display: grid;
+  max-width: 1280px;
+  grid-template-columns: minmax(280px, .75fr) minmax(0, 1.25fr);
+  gap: 20px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+.owner-appeal-help {
+  margin: 0;
+  color: #66746b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.owner-appeal-list {
+  display: grid;
+  gap: 14px;
+}
+
+.owner-appeal-list > h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.owner-appeal-list .complaint-thread { padding: 18px; }
+
+.owner-link-button {
+  padding: 9px 13px;
+  border: 1px solid #d6dfd8;
+  border-radius: 9px;
+  background: #fff;
+  color: #314239;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  .owner-appeal-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .owner-locked-notice { padding: 18px; }
+  .owner-locked-icon { width: 36px; height: 36px; }
+}
