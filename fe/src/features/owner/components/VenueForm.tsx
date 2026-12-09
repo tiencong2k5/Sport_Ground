@@ -17,7 +17,7 @@ function validCoordinates(latitude: number, longitude: number): Coordinates | nu
 }
 
 /** Reads coordinates from a regular Google Maps URL or a pasted lat,lng pair. */
-export function readGoogleMapsCoordinates(value: string): Coordinates | null {
+function readGoogleMapsCoordinates(value: string): Coordinates | null {
   const text = value.trim()
   if (!text) return null
 
