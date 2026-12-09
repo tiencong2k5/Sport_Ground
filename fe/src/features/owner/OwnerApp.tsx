@@ -18,6 +18,7 @@ import { SchedulePage } from './pages/SchedulePage'
 import { VenueDetailPage } from './pages/VenueDetailPage'
 import { VenuesPage } from './pages/VenuesPage'
 import './owner.css'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 const NAV = [
   { path: '/', label: 'Tổng quan', icon: '◧' },
@@ -168,7 +169,10 @@ export default function OwnerApp() {
           </button>
         </div>
       </aside>
-      <main className="owner-main">{page}</main>
+      <main className="owner-main">
+        <div className="owner-notification-entry"><NotificationBell role="OWNER" /></div>
+        {page}
+      </main>
     </div>
   )
 }

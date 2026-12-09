@@ -3,20 +3,40 @@ import { BookingStatus, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvailabilityService } from '../owner/availability/availability.service';
 import {
+  dayOfWeekOf,
   addDays,
   formatMinute,
   isValidDateString,
+  toVnParts,
 } from '../owner/common/vn-time';
+import { timeToMinute } from '../owner/pricing/price-calculator';
 import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { SearchFieldsDto } from './dto/search-fields.dto';
 import { TimeRange, toTimeRange } from './time-range';
 
 const activeBookingStatuses = [BookingStatus.PENDING, BookingStatus.CONFIRMED];
 const fieldDetails = {
-  complex: true,
-  sportType: true,
-  images: { orderBy: [{ displayOrder: 'asc' as const }, { createdAt: 'asc' as const }] },
-  pricingRules: { where: { status: 'ACTIVE' }, orderBy: { priority: 'desc' as const } },
+  complex: {
+    select: {
+      id: true,
+      name: true,
+      address: true,
+      district: true,
+      province: true,
+      latitude: true,
+      longitude: true,
+    },
+  },
+  sportType: { select: { name: true } },
+  images: {
+    select: { imageUrl: true, displayOrder: true, createdAt: true },
+    orderBy: [{ displayOrder: 'asc' as const }, { createdAt: 'asc' as const }],
+  },
+  pricingRules: {
+    where: { status: 'ACTIVE' },
+    select: { pricePerHour: true },
+    orderBy: { priority: 'desc' as const },
+  },
 };
 
 @Injectable()
@@ -39,34 +59,28 @@ export class FieldsService {
     const range = toTimeRange(query.date, query.startTime, query.endTime);
     let fields = await this.prisma.sportField.findMany({
       where: this.buildSearchWhere(query, range),
-      include: fieldDetails,
+      include: {
+        ...fieldDetails,
+        operatingHours: {
+          select: { dayOfWeek: true, openTime: true, closeTime: true, slotDuration: true, isClosed: true },
+        },
+      },
       orderBy: [{ complex: { province: 'asc' } }, { name: 'asc' }],
     });
 
     if (range && query.date) {
-      const schedules = await Promise.all(
-        fields.map((field) =>
-          this.availability.getSchedule(field.id, query.date!, query.date!),
-        ),
-      );
-      fields = fields.filter((_, index) => {
-        const slots = schedules[index][0]?.slots ?? [];
-        const requestedSlots = slots.filter((slot) => {
-          const slotStart = new Date(slot.startAt);
-          const slotEnd = new Date(slot.endAt);
-          return slotStart >= range.startAt && slotEnd <= range.endAt;
-        });
-        return (
-          requestedSlots.length > 0 &&
-          requestedSlots[0].startAt === range.startAt.toISOString() &&
-          requestedSlots[requestedSlots.length - 1].endAt ===
-            range.endAt.toISOString() &&
-          requestedSlots.every((slot) => slot.status === 'available') &&
-          requestedSlots.every(
-            (slot, index) =>
-              index === 0 || slot.startAt === requestedSlots[index - 1].endAt,
-          )
-        );
+      const start = toVnParts(range.startAt);
+      const end = toVnParts(range.endAt);
+      const dayOfWeek = dayOfWeekOf(query.date);
+      fields = fields.filter((field) => {
+        const hours = field.operatingHours.find((item) => item.dayOfWeek === dayOfWeek);
+        if (!hours || hours.isClosed || start.date !== query.date || end.date !== query.date) return false;
+        const openMinute = timeToMinute(hours.openTime);
+        const closeMinute = timeToMinute(hours.closeTime);
+        return start.minute >= openMinute &&
+          end.minute <= closeMinute &&
+          (start.minute - openMinute) % hours.slotDuration === 0 &&
+          (end.minute - openMinute) % hours.slotDuration === 0;
       });
     }
 
@@ -117,13 +131,17 @@ export class FieldsService {
       _count: { _all: true },
     });
     return {
-      ...this.toPublicField(field),
+      ...this.toPublicField(field, true),
       rating: { average: rating._avg.rating, count: rating._count._all },
     };
   }
 
   async getAvailability(id: string, query: AvailabilityQueryDto) {
-    await this.findById(id);
+    const activeField = await this.prisma.sportField.findFirst({
+      where: { id, isActive: true, complex: { status: 'ACTIVE' } },
+      select: { id: true },
+    });
+    if (!activeField) throw new NotFoundException('Field not found');
     const from = query.from ?? this.todayInVietnam();
     const days = query.days ?? 7;
     if (!isValidDateString(from)) {
@@ -172,21 +190,32 @@ export class FieldsService {
 
   private toPublicField(
     field: Prisma.SportFieldGetPayload<{ include: typeof fieldDetails }>,
+    includeVenue = false,
   ) {
-    const { images, ...publicField } = field;
+    const { images } = field;
     const prices = field.pricingRules.map((rule) => Number(rule.pricePerHour));
     return {
-      ...publicField,
+      id: field.id,
+      name: field.name,
       sportType: field.sportType.name,
+      description: field.description,
+      isActive: field.isActive,
       imageUrls: images.map(({ imageUrl }) => imageUrl),
-      pricingRules: field.pricingRules.map((rule) => ({
-        ...rule,
-        pricePerHour: Number(rule.pricePerHour),
-      })),
       location: [field.complex.address, field.complex.district, field.complex.province]
         .filter(Boolean)
         .join(', '),
       pricePerHour: prices.length ? Math.min(...prices) : null,
+      ...(includeVenue ? {
+        venue: {
+          id: field.complex.id,
+          name: field.complex.name,
+          address: field.complex.address,
+          district: field.complex.district,
+          city: field.complex.province,
+          latitude: field.complex.latitude,
+          longitude: field.complex.longitude,
+        },
+      } : {}),
     };
   }
 

@@ -92,6 +92,17 @@ export class OwnerBookingsService {
           newStatus: BookingStatus.CONFIRMED,
         },
       });
+      await transaction.notification.create({
+        data: {
+          id: randomUUID(),
+          userId: booking.userId,
+          title: 'Đơn đặt sân đã được xác nhận',
+          content: `Chủ sân đã xác nhận đơn ${booking.bookingCode}.`,
+          type: 'BOOKING_CONFIRMED',
+          referenceId: booking.id,
+          referenceType: 'BOOKING',
+        },
+      });
     });
     const confirmed = await this.prisma.booking.findUniqueOrThrow({
       where: { id: bookingId },
@@ -126,6 +137,17 @@ export class OwnerBookingsService {
           oldStatus: BookingStatus.PENDING,
           newStatus: BookingStatus.REJECTED,
           reason,
+        },
+      });
+      await transaction.notification.create({
+        data: {
+          id: randomUUID(),
+          userId: booking.userId,
+          title: 'Đơn đặt sân bị từ chối',
+          content: `Đơn ${booking.bookingCode} bị từ chối. Lý do: ${reason}`,
+          type: 'BOOKING_REJECTED',
+          referenceId: booking.id,
+          referenceType: 'BOOKING',
         },
       });
     });

@@ -25,6 +25,7 @@ import {
   type AdminUserDetails,
 } from './admin.api'
 import './admin.css'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 type Tab = 'dashboard' | 'owners' | 'users' | 'complaints'
 type DashboardData = {
@@ -310,6 +311,7 @@ export default function AdminApp() {
             <h1>{title}</h1>
           </div>
           <div className="admin-header-right">
+            <NotificationBell role="ADMIN" />
             {tab === 'users' && (
               <label className="admin-search">
                 <span aria-hidden="true">⌕</span>

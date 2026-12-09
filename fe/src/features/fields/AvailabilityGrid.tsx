@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { formatPrice, todayInVietnam } from '../../lib/format'
 import { ScheduleGrid } from '../schedule/ScheduleGrid'
 import { getAvailability, type Availability } from './fields.api'
-import { toggleSlot, type SlotSelection } from './slot-selection'
+import { MAX_SELECTED_SLOTS, toggleSlot, type SlotSelection } from './slot-selection'
 import './AvailabilityGrid.css'
 
 const DAYS = 7
@@ -53,6 +53,9 @@ export function AvailabilityGrid({
   const loading = loadedKey !== requestKey
   const [error, setError] = useState<string | null>(null)
   const [hint, setHint] = useState<string | null>(null)
+  const [manualDate, setManualDate] = useState(initialDate ?? today)
+  const [manualStart, setManualStart] = useState('')
+  const [manualEnd, setManualEnd] = useState('')
 
   useEffect(() => {
     let active = true
@@ -83,7 +86,40 @@ export function AvailabilityGrid({
 
   function moveWeek(offset: number) {
     onSelectionChange(null)
-    setFrom(shiftDate(from, offset * DAYS))
+    const nextFrom = shiftDate(from, offset * DAYS)
+    setFrom(nextFrom)
+    setManualDate(nextFrom)
+    setManualStart('')
+    setManualEnd('')
+  }
+
+  function applyManualTime() {
+    if (!data || !manualStart || !manualEnd) {
+      setHint('Nhập ngày, giờ bắt đầu và giờ kết thúc.')
+      return
+    }
+    const day = data.grid.find((item) => item.date === manualDate)
+    if (!day) {
+      setHint('Ngày đã chọn chưa có trong tuần đang xem. Hãy chuyển tuần tương ứng.')
+      return
+    }
+    const firstIndex = day.slots.findIndex((slot) => slot.startTime === manualStart)
+    const lastIndex = day.slots.findIndex((slot, index) => index >= firstIndex && slot.endTime === manualEnd)
+    if (firstIndex < 0 || lastIndex < firstIndex) {
+      setHint('Giờ nhập phải trùng với đầu và cuối của khung giờ sân đang mở.')
+      return
+    }
+    const slots = day.slots.slice(firstIndex, lastIndex + 1)
+    if (slots.length > MAX_SELECTED_SLOTS) {
+      setHint(`Mỗi lần đặt tối đa ${MAX_SELECTED_SLOTS} khung giờ liên tiếp.`)
+      return
+    }
+    if (!slots.every((slot) => slot.status === 'available') || slots.some((slot, index) => index > 0 && slot.startAt !== slots[index - 1].endAt)) {
+      setHint('Khoảng giờ này có khung đã được đặt, đang giữ hoặc bảo trì. Hãy chọn khoảng khác.')
+      return
+    }
+    onSelectionChange({ date: manualDate, slots })
+    setHint(`Đã chọn ${slots.length} khung giờ: ${manualStart}–${manualEnd}.`)
   }
 
   const selectedStarts = new Set(selection?.slots.map((slot) => slot.startAt))
@@ -122,6 +158,19 @@ export function AvailabilityGrid({
         <span><i className="slot--booked" /> Đã đặt</span>
         <span><i className="slot--maintenance" /> Bảo trì</span>
       </div>
+
+      <form className="availability-manual" onSubmit={(event) => { event.preventDefault(); applyManualTime() }}>
+        <div className="availability-manual-intro">
+          <strong>Nhập giờ thủ công</strong>
+          <span>Giờ nhập cần khớp với khung trống trên lịch.</span>
+        </div>
+        <label><span>Ngày chơi</span><select value={manualDate} onChange={(event) => setManualDate(event.target.value)} disabled={!data || loading}>
+          {data?.grid.map((day) => <option key={day.date} value={day.date}>{dayLabel(day.date).weekday} · {dayLabel(day.date).day}</option>)}
+        </select></label>
+        <label><span>Bắt đầu</span><input type="time" value={manualStart} onChange={(event) => setManualStart(event.target.value)} disabled={!data || loading} required /></label>
+        <label><span>Kết thúc</span><input type="time" value={manualEnd} onChange={(event) => setManualEnd(event.target.value)} disabled={!data || loading} required /></label>
+        <button type="submit" disabled={!data || loading}>Chọn giờ</button>
+      </form>
 
       {error && <p className="search-error" role="alert">{error}</p>}
       {hint && <p className="availability-hint">{hint}</p>}

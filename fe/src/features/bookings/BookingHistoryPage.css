@@ -149,3 +149,4 @@
     justify-content: space-between;
   }
 }
+.history-inline-link { padding: 0; border: 0; background: transparent; color: #1b7347; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

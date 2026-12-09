@@ -1123,3 +1123,4 @@
   .admin-complaint-detail-heading { flex-direction: column; }
   .admin-user-dialog { padding: 22px 15px; }
 }
+.admin-header-right .notification-bell { flex: 0 0 auto; }

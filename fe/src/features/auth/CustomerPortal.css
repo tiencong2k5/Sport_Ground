@@ -63,6 +63,7 @@
   cursor: pointer;
   font: inherit;
 }
+.customer-account .notification-bell { color: #244432; }
 
 .customer-portal-content {
   width: min(1120px, calc(100% - 48px));

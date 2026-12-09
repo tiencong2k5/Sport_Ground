@@ -10,6 +10,15 @@ export interface SportField {
   pricePerHour: number | null
   imageUrls: string[]
   isActive: boolean
+  venue?: {
+    id: string
+    name: string
+    address: string
+    district: string | null
+    city: string | null
+    latitude: number | null
+    longitude: number | null
+  }
 }
 
 export interface FieldDetail extends SportField {
@@ -59,13 +68,24 @@ export function getFields() {
 }
 
 export function searchFields(params: FieldSearchParams) {
+  const query = toFieldSearchQuery(params)
+  const suffix = query.size > 0 ? `?${query.toString()}` : ''
+  const cacheKey = `fields:search:${JSON.stringify(Object.fromEntries(query.entries()))}`
+  return cachedPublicRequest<SportField[]>(cacheKey, `/fields/search${suffix}`)
+}
+
+export function getCachedFieldSearch(params: FieldSearchParams) {
+  const query = toFieldSearchQuery(params)
+  const cacheKey = `fields:search:${JSON.stringify(Object.fromEntries(query.entries()))}`
+  return readDataCache<SportField[]>(`sport-ground:${cacheKey}`, 'local')
+}
+
+function toFieldSearchQuery(params: FieldSearchParams) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') query.set(key, String(value))
   }
-  const suffix = query.size > 0 ? `?${query.toString()}` : ''
-  const cacheKey = `fields:search:${JSON.stringify(Object.fromEntries(query.entries()))}`
-  return cachedPublicRequest<SportField[]>(cacheKey, `/fields/search${suffix}`)
+  return query
 }
 
 export function getFieldFilterOptions() {

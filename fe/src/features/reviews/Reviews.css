@@ -43,6 +43,14 @@
   border-top: 1px solid #e5e9e2;
 }
 
+.field-review-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid #dce9df; border-radius: 10px; background: #f7fbf7; }
+.field-review-entry > div:first-child { margin-right: auto; }
+.field-review-entry > div:first-child strong { color: #244432; font-size: 13px; }
+.field-review-entry > div:first-child p,.field-review-hint { margin: 4px 0 0; color: #78857c; font-size: 12px; }
+.field-review-entry > .search-field { min-width: 210px; }
+.field-review-entry > .review-form { flex-basis: 100%; }
+.field-review-entry > .field-review-hint { flex-basis: 100%; }
+
 .review-list {
   display: flex;
   flex-direction: column;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   getFieldFilterOptions,
   getCachedDefaultFields,
+  getCachedFieldSearch,
   getCachedFieldFilters,
   searchFields,
   type FieldFilterOptions,
@@ -81,6 +82,7 @@ export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'la
   const [appliedDate, setAppliedDate] = useState('')
   const appliedTimeFilter = Boolean(appliedDate)
   const [loading, setLoading] = useState(() => !getCachedDefaultFields())
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [filterError, setFilterError] = useState<string | null>(null)
 
@@ -88,16 +90,25 @@ export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'la
   const minDate = todayInVietnam()
 
   async function runSearch(next: SearchForm) {
-    setLoading(true)
+    const params = toParams(next)
+    // Availability changes frequently; always wait for a fresh server answer for time searches.
+    const cached = next.date ? undefined : getCachedFieldSearch(params)
+    if (cached) {
+      setFields(cached)
+      setAppliedDate(next.date)
+    }
+    setLoading(!cached)
+    setRefreshing(true)
     setError(null)
     try {
-      setFields(await searchFields(toParams(next)))
+      setFields(await searchFields(params))
       setAppliedDate(next.date)
     } catch (err) {
-      setFields([])
+      if (!cached) setFields([])
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách sân.')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }
 
@@ -235,8 +246,8 @@ export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'la
         </label>}
 
         <div className="search-actions">
-          <button type="submit" className="search-button" disabled={loading}>
-            {loading ? 'Đang tìm...' : 'Tìm sân'}
+          <button type="submit" className="search-button" disabled={loading || refreshing}>
+            {loading ? 'Đang tìm...' : refreshing ? 'Đang cập nhật...' : 'Tìm sân'}
           </button>
           {variant !== 'landing' && <button type="button" className="reset-button" onClick={handleReset}>
             Xóa lọc

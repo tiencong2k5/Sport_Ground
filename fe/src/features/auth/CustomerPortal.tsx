@@ -5,6 +5,7 @@ import { ComplaintCenter } from '../complaints/ComplaintCenter'
 import { logout, useCurrentUser } from './auth.api'
 import { matchPath, useHashPath } from '../../lib/router'
 import './CustomerPortal.css'
+import { NotificationBell } from '../notifications/NotificationBell'
 
 export default function CustomerPortal() {
   const path = useHashPath()
@@ -25,6 +26,7 @@ export default function CustomerPortal() {
           <a href="/customer#/complaints">Khiếu nại</a>
         </nav>
         <div className="customer-account">
+          <NotificationBell role="CUSTOMER" />
           <span>{user?.name}</span>
           <button type="button" onClick={() => { logout(); window.location.assign('/') }}>
             Đăng xuất

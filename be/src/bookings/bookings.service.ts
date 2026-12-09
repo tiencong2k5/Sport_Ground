@@ -36,6 +36,7 @@ const publicFieldInclude = {
 const bookingInclude = {
   field: { include: publicFieldInclude },
   review: { select: { rating: true } },
+  user: { select: { name: true, phone: true, email: true } },
 } satisfies Prisma.BookingInclude;
 
 type BookingRecord = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
@@ -96,10 +97,11 @@ export class BookingsService {
         endAt,
         quote,
         input.note,
+        input,
       ),
     );
-    await this.email.send(
-      user.email,
+    void this.email.send(
+      booking.customerEmail ?? user.email,
       `Đã nhận yêu cầu đặt sân ${booking.bookingCode}`,
       this.bookingEmailText('Yêu cầu đặt sân đã được ghi nhận và đang chờ chủ sân xác nhận.', booking),
     );
@@ -187,6 +189,7 @@ export class BookingsService {
         hold.endAt,
         quote,
         input.note,
+        input,
       );
       await transaction.bookingHold.update({
         where: { id: holdId },
@@ -194,8 +197,8 @@ export class BookingsService {
       });
       return created;
     });
-    await this.email.send(
-      user.email,
+    void this.email.send(
+      booking.customerEmail ?? user.email,
       `Đã nhận yêu cầu đặt sân ${booking.bookingCode}`,
       this.bookingEmailText('Yêu cầu đặt sân đã được ghi nhận và đang chờ chủ sân xác nhận.', booking),
     );
@@ -220,6 +223,7 @@ export class BookingsService {
   ) {
     const booking = await this.prisma.booking.findFirst({
       where: { id: bookingId, userId: user.userId },
+      include: { field: { select: { complex: { select: { ownerId: true } } } } },
     });
     if (!booking) throw new NotFoundException('Không tìm thấy đơn đặt sân');
     const now = new Date();
@@ -252,13 +256,24 @@ export class BookingsService {
           reason: input.reason ?? null,
         },
       });
+      await transaction.notification.create({
+        data: {
+          id: randomUUID(),
+          userId: booking.field.complex.ownerId,
+          title: 'Khách đã hủy đơn đặt sân',
+          content: `Khách hàng đã hủy đơn ${booking.bookingCode}.`,
+          type: 'BOOKING_CANCELLED',
+          referenceId: booking.id,
+          referenceType: 'BOOKING',
+        },
+      });
     });
 
     const updated = await this.prisma.booking.findUniqueOrThrow({
       where: { id: bookingId },
       include: bookingInclude,
     });
-    await this.email.send(
+    void this.email.send(
       user.email,
       `Đã hủy đơn đặt sân ${updated.bookingCode}`,
       this.bookingEmailText('Đơn đặt sân của bạn đã được hủy.', updated),
@@ -289,6 +304,7 @@ export class BookingsService {
     endAt: Date,
     quote: Awaited<ReturnType<PricingService['quote']>>,
     note?: string,
+    contact?: Pick<BookingNoteDto, 'customerName' | 'customerPhone' | 'customerEmail'>,
   ) {
     await this.assertBookableRange(transaction, fieldId, startAt, endAt);
     const totalDuration = (endAt.getTime() - startAt.getTime()) / 60_000;
@@ -303,6 +319,9 @@ export class BookingsService {
         totalPrice: new Prisma.Decimal(quote.totalPrice.toFixed(2)),
         status: BookingStatus.PENDING,
         customerNote: note ?? null,
+        customerName: contact?.customerName ?? user.name,
+        customerPhone: contact?.customerPhone ?? user.phone,
+        customerEmail: contact?.customerEmail ?? user.email,
         slots: {
           create: quote.segments.map((segment) => ({
             id: randomUUID(),
@@ -323,6 +342,28 @@ export class BookingsService {
         },
       },
       include: bookingInclude,
+    });
+    await transaction.notification.createMany({
+      data: [
+        {
+          id: randomUUID(),
+          userId: user.userId,
+          title: 'Đặt sân thành công',
+          content: `Đơn ${booking.bookingCode} đang chờ chủ sân xác nhận.`,
+          type: 'BOOKING_CREATED',
+          referenceId: booking.id,
+          referenceType: 'BOOKING',
+        },
+        {
+          id: randomUUID(),
+          userId: booking.field.complex.ownerId,
+          title: 'Có đơn đặt sân mới',
+          content: `Bạn có yêu cầu đặt sân ${booking.field.name} cần xử lý.`,
+          type: 'BOOKING_NEW',
+          referenceId: booking.id,
+          referenceType: 'BOOKING',
+        },
+      ],
     });
     return booking;
   }
@@ -414,6 +455,9 @@ export class BookingsService {
       ...booking,
       totalPrice: Number(booking.totalPrice),
       note: booking.customerNote,
+      customerName: booking.customerName ?? booking.user.name,
+      customerPhone: booking.customerPhone ?? booking.user.phone,
+      customerEmail: booking.customerEmail ?? booking.user.email,
       cancelReason: booking.cancellationReason,
       cancelledAt: booking.cancelledAt?.toISOString() ?? null,
       holdExpiresAt: null,

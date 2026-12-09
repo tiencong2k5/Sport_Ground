@@ -451,7 +451,7 @@ export class AdminService {
     return this.prisma.$transaction(async (transaction) => {
       const application = await transaction.ownerApplication.findUnique({
         where: { id: applicationId },
-        select: { id: true, status: true },
+        select: { id: true, status: true, userId: true, businessName: true },
       });
       if (!application) {
         throw new NotFoundException('Owner application not found');
@@ -472,6 +472,19 @@ export class AdminService {
       if (updated.count !== 1) {
         throw new ConflictException('This owner application has already been reviewed');
       }
+      await transaction.notification.create({
+        data: {
+          id: randomUUID(),
+          userId: application.userId,
+          title: input.status === 'APPROVED' ? 'Hồ sơ chủ sân đã được duyệt' : 'Hồ sơ chủ sân bị từ chối',
+          content: input.status === 'APPROVED'
+            ? `Hồ sơ ${application.businessName} đã được duyệt. Bạn có thể bắt đầu quản lý sân.`
+            : `Hồ sơ ${application.businessName} bị từ chối. Lý do: ${input.reason?.trim()}`,
+          type: input.status === 'APPROVED' ? 'OWNER_APPLICATION_APPROVED' : 'OWNER_APPLICATION_REJECTED',
+          referenceId: application.id,
+          referenceType: 'OWNER_APPLICATION',
+        },
+      });
       return transaction.ownerApplication.findUniqueOrThrow({
         where: { id: applicationId },
         select: {

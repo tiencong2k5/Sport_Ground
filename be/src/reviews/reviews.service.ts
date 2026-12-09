@@ -54,7 +54,7 @@ export class ReviewsService {
         new Date(),
       )
     ) {
-      throw new ConflictException('Chỉ đánh giá được đơn đã hoàn thành');
+      throw new ConflictException('Chỉ đánh giá được sau khi đã kết thúc giờ chơi');
     }
     if (booking.review) {
       throw new ConflictException('Đơn đặt sân này đã được đánh giá');

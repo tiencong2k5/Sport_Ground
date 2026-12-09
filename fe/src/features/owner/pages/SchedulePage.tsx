@@ -43,6 +43,7 @@ export function SchedulePage() {
   const [blockStart, setBlockStart] = useState('14:00')
   const [blockEnd, setBlockEnd] = useState('15:00')
   const [blockReason, setBlockReason] = useState('Bảo trì')
+  const [blockError, setBlockError] = useState('')
   const [blockSaving, setBlockSaving] = useState(false)
 
   const venueId = venueChoice || venues.data?.[0]?.id || ''
@@ -99,6 +100,7 @@ export function SchedulePage() {
     setBlockStart('14:00')
     setBlockEnd('15:00')
     setBlockReason('Bảo trì')
+    setBlockError('')
     setMessage('')
     setBlockOpen(true)
   }
@@ -106,7 +108,7 @@ export function SchedulePage() {
   const submitBlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!blockFieldId || blockEnd <= blockStart) {
-      setMessage(!blockFieldId ? 'Vui lòng chọn sân con.' : 'Giờ kết thúc phải sau giờ bắt đầu.')
+      setBlockError(!blockFieldId ? 'Vui lòng chọn sân con.' : 'Giờ kết thúc phải sau giờ bắt đầu.')
       return
     }
     setBlockSaving(true)
@@ -121,7 +123,7 @@ export function SchedulePage() {
         ? `Đã khóa sân và hủy ${result.rejectedBookingIds.length} đơn bị ảnh hưởng.`
         : 'Đã tạo lịch khóa sân.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Không thể tạo lịch khóa sân.')
+      setBlockError(error instanceof Error ? error.message : 'Không thể tạo lịch khóa sân.')
     } finally {
       setBlockSaving(false)
     }
@@ -220,12 +222,13 @@ export function SchedulePage() {
           </div>
           {selected.slot.status === 'available' && <div className="owner-calendar-block">
             <p>Khóa nhanh khung giờ đang chọn</p>
+            <Notice>{blockError}</Notice>
             <FormField label="Lý do khóa sân"><input value={blockReason} onChange={(event) => setBlockReason(event.target.value)} /></FormField>
             <button className="owner-button owner-button--primary" onClick={async () => {
               try {
                 const result = await createBlock(selected.fieldId, { startAt: selected.slot.startAt, endAt: selected.slot.endAt, reason: blockReason || 'Bảo trì' })
                 reloadAll(result.rejectedBookingIds.length ? `Đã khóa sân và hủy ${result.rejectedBookingIds.length} đơn bị ảnh hưởng.` : 'Đã tạo lịch khóa sân cho khung giờ này.')
-              } catch (error) { setMessage(error instanceof Error ? error.message : 'Không thể tạo lịch khóa sân.') }
+              } catch (error) { setBlockError(error instanceof Error ? error.message : 'Không thể tạo lịch khóa sân.') }
             }}>Khóa khung giờ này</button>
           </div>}
           {selectedBooking && <div className="owner-booking-detail owner-calendar-customer">
@@ -239,7 +242,7 @@ export function SchedulePage() {
       </>}
     </>}
 
-    {blockOpen && <BlockModal fields={venue.data?.fields ?? []} fieldId={blockFieldId} onFieldChange={setBlockFieldId} date={blockDate} onDateChange={setBlockDate} start={blockStart} onStartChange={setBlockStart} end={blockEnd} onEndChange={setBlockEnd} reason={blockReason} onReasonChange={setBlockReason} saving={blockSaving} onClose={() => setBlockOpen(false)} onSubmit={submitBlock} />}
+    {blockOpen && <BlockModal fields={venue.data?.fields ?? []} fieldId={blockFieldId} onFieldChange={setBlockFieldId} date={blockDate} onDateChange={setBlockDate} start={blockStart} onStartChange={setBlockStart} end={blockEnd} onEndChange={setBlockEnd} reason={blockReason} onReasonChange={setBlockReason} error={blockError} saving={blockSaving} onClose={() => setBlockOpen(false)} onSubmit={submitBlock} />}
   </>
 }
 
@@ -269,16 +272,16 @@ function eventStyle(start: number, end: number, dayStart: number) {
   return { top: ((start - dayStart) / 60) * HOUR_HEIGHT, height: Math.max(24, ((end - start) / 60) * HOUR_HEIGHT - 4) }
 }
 
-function StatusPill({ active, tone = 'all', label, count, onClick }: { active: boolean; tone?: StatusFilter; label: string; count: number; onClick: () => void }) {
+function StatusPill({ active, tone = 'all', label, count, onClick }: { active: boolean; tone?: StatusFilter | 'confirmed'; label: string; count: number; onClick: () => void }) {
   return <button className={`owner-calendar-status-pill ${active ? 'is-active' : ''} owner-calendar-status-pill--${tone}`} onClick={onClick}>
     {tone !== 'all' && <i />}{label}<b>{count}</b>
   </button>
 }
 
-function BlockModal({ fields, fieldId, onFieldChange, date, onDateChange, start, onStartChange, end, onEndChange, reason, onReasonChange, saving, onClose, onSubmit }: {
+function BlockModal({ fields, fieldId, onFieldChange, date, onDateChange, start, onStartChange, end, onEndChange, reason, onReasonChange, error, saving, onClose, onSubmit }: {
   fields: OwnerField[]; fieldId: string; onFieldChange: (value: string) => void; date: string; onDateChange: (value: string) => void;
   start: string; onStartChange: (value: string) => void; end: string; onEndChange: (value: string) => void; reason: string;
-  onReasonChange: (value: string) => void; saving: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onReasonChange: (value: string) => void; error: string; saving: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   return <div className="owner-calendar-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <form className="owner-calendar-lock-modal" onSubmit={onSubmit}>
@@ -287,6 +290,7 @@ function BlockModal({ fields, fieldId, onFieldChange, date, onDateChange, start,
       <FormField label="Ngày"><input type="date" value={date} onChange={(event) => onDateChange(event.target.value)} required /></FormField>
       <div className="owner-calendar-lock-times"><FormField label="Bắt đầu"><input type="time" value={start} onChange={(event) => onStartChange(event.target.value)} required /></FormField><FormField label="Kết thúc"><input type="time" value={end} onChange={(event) => onEndChange(event.target.value)} required /></FormField></div>
       <FormField label="Lý do khóa"><input value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Bảo trì mặt sân" /></FormField>
+      <Notice>{error}</Notice>
       <p className="owner-calendar-lock-note">Lịch đặt bị trùng sẽ được giữ nguyên và hệ thống từ chối tạo khóa để bạn xử lý trước.</p>
       <footer><button type="button" className="owner-button" onClick={onClose}>Hủy</button><button className="owner-calendar-lock-primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Tạo lịch khóa'}</button></footer>
     </form>

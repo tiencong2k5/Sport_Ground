@@ -25,5 +25,10 @@ export function canReviewBooking(
   endAt: Date,
   now: Date,
 ): boolean {
-  return status === BookingStatus.COMPLETED && endAt <= now;
+  // A confirmed reservation is reviewable once its booked time has ended,
+  // even when the owner has not yet used the separate completion action.
+  return (
+    (status === BookingStatus.COMPLETED || status === BookingStatus.CONFIRMED) &&
+    endAt <= now
+  );
 }

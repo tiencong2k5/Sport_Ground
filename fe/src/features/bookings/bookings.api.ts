@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/api'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
 import type { SportField } from '../fields/fields.api'
 
 export type BookingStatus =
@@ -17,6 +18,9 @@ export interface Booking {
   status: BookingStatus
   totalPrice: number
   note?: string | null
+  customerName?: string | null
+  customerPhone?: string | null
+  customerEmail?: string | null
   holdExpiresAt: string | null
   cancelReason?: string | null
   cancelledAt?: string | null
@@ -61,9 +65,20 @@ function toQuery(query: object) {
 }
 
 export function getMyBookings(query: BookingHistoryQuery = {}) {
-  return apiRequest<BookingHistory>(`/bookings${toQuery(query)}`, {
-    authenticated: true,
-  })
+  const cacheKey = getBookingsCacheKey(query)
+  return apiRequest<BookingHistory>(`/bookings${toQuery(query)}`, { authenticated: true })
+    .then((result) => {
+      writeDataCache(cacheKey, result)
+      return result
+    })
+}
+
+export function getCachedMyBookings(query: BookingHistoryQuery = {}) {
+  return readDataCache<BookingHistory>(getBookingsCacheKey(query))
+}
+
+function getBookingsCacheKey(query: BookingHistoryQuery) {
+  return `sport-ground:customer:bookings:${JSON.stringify(Object.fromEntries(new URLSearchParams(toQuery(query)).entries()))}`
 }
 
 export function createBooking(input: CreateBookingInput) {
@@ -82,7 +97,7 @@ export function holdBooking(input: Omit<CreateBookingInput, 'note'>) {
   })
 }
 
-export function confirmHold(holdId: string, input: { note?: string }) {
+export function confirmHold(holdId: string, input: { note?: string; customerName: string; customerPhone: string; customerEmail: string }) {
   return apiRequest<Booking>(
     `/bookings/holds/${encodeURIComponent(holdId)}/confirm`,
     {

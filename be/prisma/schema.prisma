@@ -84,6 +84,9 @@ model Booking {
   totalPrice         Decimal                @db.Decimal(12, 2)
   status             BookingStatus          @default(PENDING)
   customerNote       String?
+  customerName       String?                @db.VarChar(120)
+  customerPhone      String?                @db.VarChar(20)
+  customerEmail      String?                @db.VarChar(254)
   cancellationReason String?
   confirmedBy        String?                @db.Uuid
   confirmedAt        DateTime?              @db.Timestamptz(6)

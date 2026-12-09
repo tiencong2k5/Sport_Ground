@@ -29,6 +29,18 @@ export function formatTime(value: string | Date) {
   }).format(new Date(value))
 }
 
+export function formatDateTime(value: string | Date) {
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: VN_TZ,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(value))
+}
+
 /** Ngày hôm nay theo giờ Việt Nam, định dạng YYYY-MM-DD */
 export function todayInVietnam() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: VN_TZ }).format(new Date())
