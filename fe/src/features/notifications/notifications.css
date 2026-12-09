@@ -1,0 +1,17 @@
+.notification-bell-wrap { position: relative; z-index: 30; }
+.notification-bell { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid #dce6dd; border-radius: 9px; background: #fff; color: #244432; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.notification-bell > span:first-child { color: #1b7347; font-size: 17px; }
+.notification-bell b { display: grid; min-width: 18px; height: 18px; place-items: center; padding: 0 4px; border-radius: 99px; background: #d94c3b; color: #fff; font-size: 10px; }
+.notification-popover { position: absolute; top: calc(100% + 9px); right: 0; width: min(370px, calc(100vw - 28px)); max-height: min(520px, 70vh); overflow: auto; border: 1px solid #dfe7df; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px #18251d26; color: #25352b; }
+.notification-popover > header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 15px; border-bottom: 1px solid #edf0eb; background: #fff; }
+.notification-popover > header strong { font-size: 14px; }
+.notification-popover > header button { padding: 0; border: 0; background: none; color: #1b7347; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.notification-popover > header button:disabled { color: #9aa69d; cursor: default; }
+.notification-popover ul { margin: 0; padding: 0; list-style: none; }
+.notification-popover li { border-bottom: 1px solid #f0f2ee; }
+.notification-popover li.is-unread { background: #f2faf4; }
+.notification-popover li > button { display: grid; width: 100%; gap: 5px; padding: 12px 15px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.notification-item-title { color: #243c2d; font-weight: 800; }
+.notification-popover time { color: #859087; font-size: 10px; }
+.notification-empty,.notification-error { margin: 0; padding: 18px 15px; color: #7a887f; font-size: 12px; }
+.notification-error { color: #a2412c; }

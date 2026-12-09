@@ -7,55 +7,391 @@ datasource db {
   provider = "postgresql"
 }
 
-enum UserRole {
-  USER
-  ADMIN
+model User {
+  id                        String                 @id @default(uuid()) @db.Uuid
+  email                     String                 @unique
+  name                      String
+  phone                     String?                @db.VarChar(20)
+  passwordHash              String
+  avatarUrl                 String?                @map("avatar_url")
+  status                    String                 @default("ACTIVE") @db.VarChar(20)
+  tokenVersion              Int                    @default(0)
+  lockedAt                  DateTime?              @db.Timestamptz(6)
+  lockedReason              String?
+  lockedById                String?                @db.Uuid
+  createdAt                 DateTime               @default(now()) @db.Timestamp(6)
+  updatedAt                 DateTime               @updatedAt @db.Timestamp(6)
+  lockedBy                  User?                  @relation("UserLockedBy", fields: [lockedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lockedUsers               User[]                 @relation("UserLockedBy")
+  statusHistory             UserStatusHistory[]    @relation("UserStatusHistory_subject")
+  accountStatusChanges      UserStatusHistory[]    @relation("UserStatusHistory_actor")
+  cancelledBookings         Booking[]              @relation("Booking_cancelledByToUser")
+  confirmedBookings         Booking[]              @relation("Booking_confirmedByToUser")
+  bookings                  Booking[]              @relation("Booking_userIdToUser")
+  bookingHolds              BookingHold[]
+  bookingStatusChanges      BookingStatusHistory[]
+  assignedComplaints        Complaint[]            @relation("Complaint_assignedAdminIdToUser")
+  complaints                Complaint[]            @relation("Complaint_userIdToUser")
+  complaintHistory          ComplaintHistory[]     @relation("ComplaintHistory_changedByToUser")
+  complaintMessages         ComplaintMessage[]     @relation("ComplaintMessage_senderIdToUser")
+  courtBlocks               CourtBlock[]
+  courtComplexes            CourtComplex[]
+  notifications             Notification[]
+  reviewedOwnerApplications OwnerApplication[]     @relation("OwnerApplication_reviewedByToUser")
+  ownerApplications         OwnerApplication[]     @relation("OwnerApplication_userIdToUser")
+  reviews                   Review[]
+  roles                     UserRole[]
+}
+
+model RealtimeDemo {
+  id        String   @id @db.Uuid
+  message   String   @db.VarChar(180)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("realtime_demo")
+}
+
+model SportField {
+  id             String          @id @default(uuid()) @db.Uuid
+  complexId      String          @db.Uuid
+  sportTypeId    String          @db.Uuid
+  name           String          @db.VarChar(150)
+  code           String          @db.VarChar(50)
+  description    String?
+  capacity       Int?
+  isActive       Boolean         @default(true)
+  ownerSuspended Boolean         @default(false)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
+  bookings       Booking[]
+  bookingHolds   BookingHold[]
+  blocks         CourtBlock[]
+  operatingHours OperatingHour[]
+  pricingRules   PricingRule[]
+  complex        CourtComplex    @relation(fields: [complexId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sportType      SportType       @relation(fields: [sportTypeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  images         CourtImage[]
+
+  @@unique([complexId, code], map: "SportField_complexId_code_idx")
+}
+
+model Booking {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  bookingCode        String                 @unique @db.VarChar(50)
+  startAt            DateTime               @db.Timestamptz(6)
+  endAt              DateTime               @db.Timestamptz(6)
+  totalDuration      Int
+  totalPrice         Decimal                @db.Decimal(12, 2)
+  status             BookingStatus          @default(PENDING)
+  customerNote       String?
+  customerName       String?                @db.VarChar(120)
+  customerPhone      String?                @db.VarChar(20)
+  customerEmail      String?                @db.VarChar(254)
+  cancellationReason String?
+  confirmedBy        String?                @db.Uuid
+  confirmedAt        DateTime?              @db.Timestamptz(6)
+  cancelledBy        String?                @db.Uuid
+  cancelledAt        DateTime?              @db.Timestamptz(6)
+  completedAt        DateTime?              @db.Timestamptz(6)
+  userId             String                 @db.Uuid
+  fieldId            String                 @db.Uuid
+  createdAt          DateTime               @default(now()) @db.Timestamp(6)
+  updatedAt          DateTime               @updatedAt @db.Timestamp(6)
+  cancelledByUser    User?                  @relation("Booking_cancelledByToUser", fields: [cancelledBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  confirmedByUser    User?                  @relation("Booking_confirmedByToUser", fields: [confirmedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  field              SportField             @relation(fields: [fieldId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  review             Review?
+  user               User                   @relation("Booking_userIdToUser", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  holds              BookingHold[]
+  slots              BookingSlot[]
+  statusHistory      BookingStatusHistory[]
+  complaints         Complaint[]
+
+  @@index([fieldId, startAt, endAt])
+  @@index([userId, startAt])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model BookingHold {
+  id        String     @id @db.Uuid
+  userId    String     @db.Uuid
+  fieldId   String     @db.Uuid
+  startAt   DateTime   @db.Timestamptz(6)
+  endAt     DateTime   @db.Timestamptz(6)
+  expiresAt DateTime   @db.Timestamptz(6)
+  status    HoldStatus @default(ACTIVE)
+  bookingId String?    @db.Uuid
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  booking   Booking?   @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  field     SportField @relation(fields: [fieldId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user      User       @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model BookingSlot {
+  id        String   @id @db.Uuid
+  bookingId String   @db.Uuid
+  startAt   DateTime @db.Timestamptz(6)
+  endAt     DateTime @db.Timestamptz(6)
+  unitPrice Decimal  @db.Decimal(12, 2)
+  subtotal  Decimal  @db.Decimal(12, 2)
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([bookingId, startAt])
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model BookingStatusHistory {
+  id            String         @id @db.Uuid
+  bookingId     String         @db.Uuid
+  changedBy     String?        @db.Uuid
+  oldStatus     BookingStatus?
+  newStatus     BookingStatus
+  reason        String?
+  changedAt     DateTime       @default(now()) @db.Timestamptz(6)
+  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  changedByUser User?          @relation(fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model Complaint {
+  id              String             @id @db.Uuid
+  bookingId       String?            @db.Uuid
+  userId          String             @db.Uuid
+  assignedAdminId String?            @db.Uuid
+  category        String             @default("OTHER") @db.VarChar(40)
+  title           String             @db.VarChar(200)
+  description     String
+  evidenceUrl     String?
+  status          String             @default("OPEN") @db.VarChar(30)
+  resolution      String?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+  resolvedAt      DateTime?          @db.Timestamptz(6)
+  assignedAdmin   User?              @relation("Complaint_assignedAdminIdToUser", fields: [assignedAdminId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  booking         Booking?           @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user            User               @relation("Complaint_userIdToUser", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  history         ComplaintHistory[]
+  messages        ComplaintMessage[]
+
+  @@index([status, createdAt])
+  @@index([category, createdAt])
+  @@index([bookingId])
+}
+
+model ComplaintHistory {
+  id            String    @id @db.Uuid
+  complaintId   String    @db.Uuid
+  changedBy     String?   @db.Uuid
+  oldStatus     String?   @db.VarChar(30)
+  newStatus     String    @db.VarChar(30)
+  note          String?
+  changedAt     DateTime  @default(now()) @db.Timestamptz(6)
+  complaint     Complaint @relation(fields: [complaintId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintHistory_complaintId_fkey")
+  changedByUser User?     @relation("ComplaintHistory_changedByToUser", fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintHistory_changedBy_fkey")
+
+  @@index([complaintId, changedAt])
+}
+
+model ComplaintMessage {
+  id            String    @id @db.Uuid
+  complaintId   String    @db.Uuid
+  senderId      String    @db.Uuid
+  content       String
+  attachmentUrl String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  complaint     Complaint @relation(fields: [complaintId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintMessage_complaintId_fkey")
+  sender        User      @relation("ComplaintMessage_senderIdToUser", fields: [senderId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ComplaintMessage_senderId_fkey")
+
+  @@index([complaintId, createdAt])
+}
+
+model UserStatusHistory {
+  id            String   @id @db.Uuid
+  userId        String   @db.Uuid
+  changedBy     String   @db.Uuid
+  oldStatus     String   @db.VarChar(20)
+  newStatus     String   @db.VarChar(20)
+  reason        String?
+  changedAt     DateTime @default(now()) @db.Timestamptz(6)
+  user          User     @relation("UserStatusHistory_subject", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  changedByUser User     @relation("UserStatusHistory_actor", fields: [changedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([userId, changedAt])
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model CourtBlock {
+  id            String     @id @db.Uuid
+  fieldId       String     @db.Uuid
+  createdBy     String     @db.Uuid
+  startAt       DateTime   @db.Timestamptz(6)
+  endAt         DateTime   @db.Timestamptz(6)
+  reason        String?
+  status        String     @default("ACTIVE") @db.VarChar(20)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  createdByUser User       @relation(fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  field         SportField @relation(fields: [fieldId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model CourtComplex {
+  id          String       @id @db.Uuid
+  ownerId     String       @db.Uuid
+  name        String       @db.VarChar(200)
+  description String?
+  address     String
+  province    String?      @db.VarChar(100)
+  district    String?      @db.VarChar(100)
+  ward        String?      @db.VarChar(100)
+  latitude    Decimal?     @db.Decimal(10, 7)
+  longitude   Decimal?     @db.Decimal(10, 7)
+  phone       String?      @db.VarChar(20)
+  status      String       @default("PENDING") @db.VarChar(20)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime     @db.Timestamptz(6)
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviews     Review[]
+  fields      SportField[]
+  images      CourtImage[]
+}
+
+model CourtImage {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  complexId    String?       @db.Uuid
+  fieldId      String?       @db.Uuid
+  imageUrl     String
+  publicId     String        @db.VarChar(255)
+  isPrimary    Boolean       @default(false)
+  displayOrder Int           @default(0)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+  complex      CourtComplex? @relation(fields: [complexId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  field        SportField?   @relation(fields: [fieldId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([complexId], map: "CourtImage_complexId_idx")
+  @@index([fieldId], map: "CourtImage_fieldId_idx")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model Notification {
+  id            String   @id @db.Uuid
+  userId        String   @db.Uuid
+  title         String   @db.VarChar(200)
+  content       String
+  type          String   @db.VarChar(50)
+  referenceId   String?  @db.Uuid
+  referenceType String?  @db.VarChar(50)
+  isRead        Boolean  @default(false)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  user          User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model OperatingHour {
+  id           String     @id @db.Uuid
+  fieldId      String     @db.Uuid
+  dayOfWeek    Int
+  openTime     DateTime   @db.Time(6)
+  closeTime    DateTime   @db.Time(6)
+  slotDuration Int        @default(60)
+  isClosed     Boolean    @default(false)
+  field        SportField @relation(fields: [fieldId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model OwnerApplication {
+  id                 String    @id @db.Uuid
+  userId             String    @db.Uuid
+  businessName       String    @db.VarChar(200)
+  representativeName String    @db.VarChar(150)
+  businessAddress    String
+  businessPhone      String    @db.VarChar(20)
+  description        String?
+  documentUrl        String?
+  status             String    @default("PENDING") @db.VarChar(20)
+  reviewedBy         String?   @db.Uuid
+  reviewReason       String?
+  submittedAt        DateTime  @default(now()) @db.Timestamptz(6)
+  reviewedAt         DateTime? @db.Timestamptz(6)
+  reviewedByUser     User?     @relation("OwnerApplication_reviewedByToUser", fields: [reviewedBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user               User      @relation("OwnerApplication_userIdToUser", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model PricingRule {
+  id            String     @id @db.Uuid
+  fieldId       String     @db.Uuid
+  name          String     @db.VarChar(150)
+  dayOfWeek     Int?
+  startTime     DateTime   @db.Time(6)
+  endTime       DateTime   @db.Time(6)
+  pricePerHour  Decimal    @db.Decimal(12, 2)
+  effectiveFrom DateTime?  @db.Date
+  effectiveTo   DateTime?  @db.Date
+  priority      Int        @default(0)
+  status        String     @default("ACTIVE") @db.VarChar(20)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  field         SportField @relation(fields: [fieldId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model Review {
+  id        String       @id @db.Uuid
+  bookingId String       @unique @db.Uuid
+  userId    String       @db.Uuid
+  complexId String       @db.Uuid
+  rating    Int
+  comment   String?
+  status    String       @default("VISIBLE") @db.VarChar(20)
+  createdAt DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime     @db.Timestamptz(6)
+  booking   Booking      @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  complex   CourtComplex @relation(fields: [complexId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user      User         @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model Role {
+  id          String     @id @db.Uuid
+  name        String     @unique @db.VarChar(30)
+  description String?
+  userRoles   UserRole[]
+}
+
+model SportType {
+  id          String       @id @db.Uuid
+  name        String       @unique @db.VarChar(100)
+  description String?
+  iconUrl     String?
+  status      String       @default("ACTIVE") @db.VarChar(20)
+  fields      SportField[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model UserRole {
+  id         String   @id @db.Uuid
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedAt DateTime @default(now()) @db.Timestamptz(6)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user       User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, roleId], map: "UserRole_userId_roleId_idx")
 }
 
 enum BookingStatus {
   PENDING
   CONFIRMED
+  COMPLETED
   CANCELLED
+  REJECTED
 }
 
-model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  email        String    @unique
-  name         String
-  passwordHash String
-  role         UserRole  @default(USER)
-  bookings     Booking[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-}
-
-model SportField {
-  id            String    @id @default(uuid()) @db.Uuid
-  name          String
-  sportType     String
-  location      String
-  description   String?
-  pricePerHour  Int
-  isActive      Boolean   @default(true)
-  bookings      Booking[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-
-  @@index([sportType, isActive])
-}
-
-model Booking {
-  id        String        @id @default(uuid()) @db.Uuid
-  startAt   DateTime      @db.Timestamptz(3)
-  endAt     DateTime      @db.Timestamptz(3)
-  status    BookingStatus @default(PENDING)
-  userId    String        @db.Uuid
-  fieldId   String        @db.Uuid
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  field     SportField    @relation(fields: [fieldId], references: [id], onDelete: Restrict)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-
-  @@index([fieldId, startAt, endAt])
-  @@index([userId, startAt])
+enum HoldStatus {
+  ACTIVE
+  CONVERTED
+  EXPIRED
+  RELEASED
 }
