@@ -192,7 +192,10 @@ export const setUserStatus = (
   status: 'ACTIVE' | 'LOCKED',
   reason?: string,
 ) =>
-  apiRequest<Pick<AdminUser, 'id' | 'email' | 'name' | 'status'>>(
+  apiRequest<Pick<AdminUser, 'id' | 'email' | 'name' | 'status' | 'lockedAt' | 'lockedReason'> & {
+    suspendedFieldCount: number
+    upcomingConfirmedCount: number
+  }>(
     `/admin/users/${userId}/status`,
     {
       method: 'PATCH',
@@ -212,7 +215,7 @@ export const reviewOwnerApplication = (
   status: 'APPROVED' | 'REJECTED',
   reason?: string,
 ) =>
-  apiRequest(`/admin/owner-applications/${applicationId}`, {
+  apiRequest<{ id: string; status: string; reviewReason: string | null; reviewedAt: string | null }>(`/admin/owner-applications/${applicationId}`, {
     method: 'PATCH',
     authenticated: true,
     body: JSON.stringify({ status, reason }),

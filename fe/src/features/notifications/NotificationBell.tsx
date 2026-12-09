@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatDateTime } from '../../lib/format'
+import { readDataCache, writeDataCache } from '../../lib/data-cache'
+import { getStoredAuthUser } from '../auth/auth.api'
 import { getNotifications, markAllNotificationsRead, markNotificationRead, type NotificationList, type UserNotification } from './notifications.api'
 import './notifications.css'
 
@@ -8,17 +10,24 @@ interface NotificationBellProps {
 }
 
 export function NotificationBell({ role }: NotificationBellProps) {
+  const userId = getStoredAuthUser()?.id ?? 'unknown'
+  const cacheKey = `sport-ground:notifications:${role}:${userId}`
   const containerRef = useRef<HTMLDivElement>(null)
-  const [data, setData] = useState<NotificationList>({ items: [], unreadCount: 0 })
+  const [data, setData] = useState<NotificationList>(() => readDataCache<NotificationList>(cacheKey) ?? { items: [], unreadCount: 0 })
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
-    getNotifications().then((result) => { if (active) setData(result) }).catch(() => undefined)
+    getNotifications().then((result) => {
+      if (active) {
+        setData(result)
+        writeDataCache(cacheKey, result)
+      }
+    }).catch(() => undefined)
     return () => { active = false }
-  }, [])
+  }, [cacheKey])
 
   useEffect(() => {
     if (!open) return
@@ -40,9 +49,13 @@ export function NotificationBell({ role }: NotificationBellProps) {
     const next = !open
     setOpen(next)
     if (!next) return
-    setLoading(true)
+    setLoading(!readDataCache<NotificationList>(cacheKey))
     setError('')
-    try { setData(await getNotifications()) }
+    try {
+      const result = await getNotifications()
+      setData(result)
+      writeDataCache(cacheKey, result)
+    }
     catch { setError('Chưa tải được thông báo. Hãy thử lại.') }
     finally { setLoading(false) }
   }
@@ -51,11 +64,15 @@ export function NotificationBell({ role }: NotificationBellProps) {
     if (!item.isRead) {
       try {
         await markNotificationRead(item.id)
-        setData((current) => ({
+        setData((current) => {
+          const next = ({
           ...current,
           unreadCount: Math.max(0, current.unreadCount - 1),
           items: current.items.map((notification) => notification.id === item.id ? { ...notification, isRead: true } : notification),
-        }))
+          })
+          writeDataCache(cacheKey, next)
+          return next
+        })
       } catch { setError('Không thể cập nhật trạng thái thông báo.') }
     }
     const route = notificationRoute(item, role)
@@ -65,7 +82,11 @@ export function NotificationBell({ role }: NotificationBellProps) {
   async function markAll() {
     try {
       await markAllNotificationsRead()
-      setData((current) => ({ ...current, unreadCount: 0, items: current.items.map((item) => ({ ...item, isRead: true })) }))
+      setData((current) => {
+        const next = { ...current, unreadCount: 0, items: current.items.map((item) => ({ ...item, isRead: true })) }
+        writeDataCache(cacheKey, next)
+        return next
+      })
     } catch { setError('Không thể đánh dấu đã đọc.') }
   }
 

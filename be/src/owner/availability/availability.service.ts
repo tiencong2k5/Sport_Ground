@@ -62,6 +62,18 @@ export class AvailabilityService {
     to: string,
     options: { includeBookingIds?: boolean } = {},
   ): Promise<DaySchedule[]> {
+    const schedules = await this.getSchedules([fieldId], from, to, options);
+    const result = schedules.get(fieldId);
+    if (!result) throw new NotFoundException('Không tìm thấy sân');
+    return result;
+  }
+
+  async getSchedules(
+    fieldIds: string[],
+    from: string,
+    to: string,
+    options: { includeBookingIds?: boolean } = {},
+  ): Promise<Map<string, DaySchedule[]>> {
     if (!isValidDateString(from) || !isValidDateString(to) || to < from) {
       throw new BadRequestException('Khoảng ngày không hợp lệ');
     }
@@ -73,51 +85,60 @@ export class AvailabilityService {
       }
     }
 
-    const field = await this.prisma.sportField.findUnique({
-      where: { id: fieldId },
-      include: {
-        complex: true,
-        operatingHours: true,
-        pricingRules: true,
-      },
+    const uniqueFieldIds = [...new Set(fieldIds)];
+    if (!uniqueFieldIds.length) return new Map();
+
+    const fields = await this.prisma.sportField.findMany({
+      where: { id: { in: uniqueFieldIds } },
+      include: { complex: true, operatingHours: true, pricingRules: true },
     });
-    if (!field || !field.complex) throw new NotFoundException('Không tìm thấy sân');
+    const fieldById = new Map(fields.filter((field) => field.complex).map((field) => [field.id, field]));
+    if (fieldById.size !== uniqueFieldIds.length) {
+      if (uniqueFieldIds.length === 1) throw new NotFoundException('Không tìm thấy sân');
+      throw new NotFoundException('Không tìm thấy một hoặc nhiều sân');
+    }
 
     const rangeStart = vnDateMinuteToInstant(from, 0);
     const rangeEnd = vnDateMinuteToInstant(addDays(to, 1), 0);
     const [bookings, blocks, holds] = await Promise.all([
       this.prisma.booking.findMany({
         where: {
-          fieldId,
+          fieldId: { in: uniqueFieldIds },
           status: { in: ACTIVE_BOOKING_STATUSES },
           startAt: { lt: rangeEnd },
           endAt: { gt: rangeStart },
         },
-        select: { id: true, startAt: true, endAt: true, status: true },
+        select: { id: true, fieldId: true, startAt: true, endAt: true, status: true },
       }),
       this.prisma.courtBlock.findMany({
         where: {
-          fieldId,
+          fieldId: { in: uniqueFieldIds },
           status: 'ACTIVE',
           startAt: { lt: rangeEnd },
           endAt: { gt: rangeStart },
         },
-        select: { id: true, startAt: true, endAt: true, reason: true },
+        select: { id: true, fieldId: true, startAt: true, endAt: true, reason: true },
       }),
       this.prisma.bookingHold.findMany({
         where: {
-          fieldId,
+          fieldId: { in: uniqueFieldIds },
           status: HoldStatus.ACTIVE,
           expiresAt: { gt: new Date() },
           startAt: { lt: rangeEnd },
           endAt: { gt: rangeStart },
         },
-        select: { id: true, startAt: true, endAt: true },
+        select: { id: true, fieldId: true, startAt: true, endAt: true },
       }),
     ]);
 
     const now = new Date();
-    return dates.map((date) => {
+    const result = new Map<string, DaySchedule[]>();
+    for (const fieldId of uniqueFieldIds) {
+      const field = fieldById.get(fieldId)!;
+      const fieldBookings = bookings.filter((item) => item.fieldId === fieldId);
+      const fieldBlocks = blocks.filter((item) => item.fieldId === fieldId);
+      const fieldHolds = holds.filter((item) => item.fieldId === fieldId);
+      result.set(fieldId, dates.map((date) => {
       const dayOfWeek = dayOfWeekOf(date);
       const hours = field.operatingHours.find((item) => item.dayOfWeek === dayOfWeek);
       if (!hours || hours.isClosed) {
@@ -133,9 +154,9 @@ export class AvailabilityService {
       ) {
         const startAt = vnDateMinuteToInstant(date, minute);
         const endAt = vnDateMinuteToInstant(date, minute + hours.slotDuration);
-        const block = blocks.find((item) => item.startAt < endAt && item.endAt > startAt);
-        const booking = bookings.find((item) => item.startAt < endAt && item.endAt > startAt);
-        const hold = holds.find((item) => item.startAt < endAt && item.endAt > startAt);
+        const block = fieldBlocks.find((item) => item.startAt < endAt && item.endAt > startAt);
+        const booking = fieldBookings.find((item) => item.startAt < endAt && item.endAt > startAt);
+        const hold = fieldHolds.find((item) => item.startAt < endAt && item.endAt > startAt);
 
         let status: SlotStatus = 'available';
         if (block) status = 'blocked';
@@ -163,7 +184,9 @@ export class AvailabilityService {
         closeMinute,
         slots,
       };
-    });
+      }));
+    }
+    return result;
   }
 
   async assertBookable(

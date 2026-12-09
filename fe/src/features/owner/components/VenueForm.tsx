@@ -7,6 +7,50 @@ let lastGeocodeRequestAt = 0
 
 type GeocodeResult = { lat: string; lon: string; display_name?: string }
 type PhotonResult = { geometry?: { coordinates?: [number, number] }; properties?: { name?: string; city?: string; street?: string; country?: string } }
+type Coordinates = { latitude: number; longitude: number }
+
+function validCoordinates(latitude: number, longitude: number): Coordinates | null {
+  return Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+    ? { latitude: Number(latitude.toFixed(7)), longitude: Number(longitude.toFixed(7)) }
+    : null
+}
+
+/** Reads coordinates from a regular Google Maps URL or a pasted lat,lng pair. */
+export function readGoogleMapsCoordinates(value: string): Coordinates | null {
+  const text = value.trim()
+  if (!text) return null
+
+  const directPair = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)
+  if (directPair) return validCoordinates(Number(directPair[1]), Number(directPair[2]))
+
+  let decoded = text
+  try { decoded = decodeURIComponent(text) } catch { /* Keep the original URL text. */ }
+  const atPin = decoded.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/)
+  const placePin = decoded.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)
+  // Prefer the explicit place pin over the map viewport center when both exist.
+  const match = placePin ?? atPin
+  if (match) return validCoordinates(Number(match[1]), Number(match[2]))
+
+  try {
+    const url = new URL(text)
+    for (const key of ['query', 'destination', 'q', 'center']) {
+      const pair = url.searchParams.get(key)?.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/)
+      if (pair) return validCoordinates(Number(pair[1]), Number(pair[2]))
+    }
+  } catch { /* Short links and malformed text need to be opened and copied as a full map URL. */ }
+  return null
+}
+
+function googleMapsSearchUrl(query: string) {
+  const params = new URLSearchParams({ api: '1', query })
+  return `https://www.google.com/maps/search/?${params.toString()}`
+}
+
+function googleMapsDirectionsUrl(destination: string) {
+  const params = new URLSearchParams({ api: '1', destination })
+  return `https://www.google.com/maps/dir/?${params.toString()}`
+}
 
 async function searchAddress(query: string): Promise<GeocodeResult[]> {
   const waitMs = Math.max(0, 1100 - (Date.now() - lastGeocodeRequestAt))
@@ -50,6 +94,14 @@ export function VenueForm({
   const [address, setAddress] = useState(venue?.address ?? '')
   const [district, setDistrict] = useState(venue?.district ?? '')
   const [city, setCity] = useState(venue?.city ?? 'Hà Nội')
+  const [googleMapsUrl, setGoogleMapsUrl] = useState('')
+
+  const addressQuery = [address, district, city, 'Việt Nam'].filter(Boolean).join(', ')
+  const selectedLocation = coordinates.latitude != null && coordinates.longitude != null
+    ? `${coordinates.latitude},${coordinates.longitude}`
+    : addressQuery
+  const googleMapsSearch = selectedLocation ? googleMapsSearchUrl(selectedLocation) : ''
+  const googleMapsDirections = selectedLocation ? googleMapsDirectionsUrl(selectedLocation) : ''
 
   const clearCoordinates = () => {
     setCoordinates({ latitude: undefined, longitude: undefined })
@@ -145,6 +197,18 @@ export function VenueForm({
     }, { timeout: 10000 })
   }
 
+  const importGoogleMapsLocation = () => {
+    const point = readGoogleMapsCoordinates(googleMapsUrl)
+    if (!point) {
+      setLocationMessage('')
+      setLocationError('Không đọc được tọa độ. Hãy dán liên kết Google Maps đầy đủ có ghim vị trí (không dùng liên kết rút gọn), hoặc nhập dạng vĩ độ, kinh độ.')
+      return
+    }
+    setCoordinates(point)
+    setLocationError('')
+    setLocationMessage('Đã lấy tọa độ ghim từ Google Maps. Hãy kiểm tra bản đồ bên dưới trước khi lưu.')
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -220,6 +284,25 @@ export function VenueForm({
             {locationBusy ? 'Đang tìm vị trí…' : 'Tìm vị trí theo địa chỉ'}
           </button>
         </div>
+        <div className="owner-google-maps-tools">
+          <div className="owner-form-actions owner-form-actions--start">
+            {googleMapsSearch && <a className="owner-button owner-button--small" href={googleMapsSearch} target="_blank" rel="noreferrer">Mở địa chỉ trên Google Maps ↗</a>}
+            {coordinates.latitude != null && coordinates.longitude != null && <a className="owner-button owner-button--small owner-button--primary" href={googleMapsDirections} target="_blank" rel="noreferrer">Chỉ đường đến cụm sân ↗</a>}
+          </div>
+          <label className="owner-google-maps-label" htmlFor="venue-google-maps-url">Hoặc dán liên kết ghim Google Maps để lấy tọa độ chính xác</label>
+          <div className="owner-google-maps-import">
+            <input
+              id="venue-google-maps-url"
+              type="url"
+              value={googleMapsUrl}
+              disabled={locationBusy}
+              onChange={(event) => setGoogleMapsUrl(event.target.value)}
+              placeholder="https://www.google.com/maps/place/.../@21.0,105.8,..."
+            />
+            <button type="button" className="owner-button owner-button--small" disabled={locationBusy || !googleMapsUrl.trim()} onClick={importGoogleMapsLocation}>Lấy tọa độ từ liên kết</button>
+          </div>
+          <small className="owner-muted">Nếu Google Maps tạo liên kết rút gọn, hãy mở liên kết đó rồi sao chép URL đầy đủ từ thanh địa chỉ. Bạn cũng có thể nhập trực tiếp vĩ độ, kinh độ.</small>
+        </div>
         <small className="owner-muted">
           Tọa độ được xác định tự động. Tra cứu địa chỉ dùng dữ liệu{' '}
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>.
@@ -236,6 +319,7 @@ export function VenueForm({
                 src={`https://www.openstreetmap.org/export/embed.html?bbox=${coordinates.longitude - 0.01}%2C${coordinates.latitude - 0.01}%2C${coordinates.longitude + 0.01}%2C${coordinates.latitude + 0.01}&layer=mapnik&marker=${coordinates.latitude}%2C${coordinates.longitude}`}
               />
             </div>
+            {googleMapsSearch && <p className="owner-google-maps-confirm">Ghim đã lưu cho chỉ đường: <a href={googleMapsSearch} target="_blank" rel="noreferrer">Mở vị trí này trong Google Maps ↗</a></p>}
           </>
         )}
       </div>

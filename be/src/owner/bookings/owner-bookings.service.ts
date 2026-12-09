@@ -108,7 +108,7 @@ export class OwnerBookingsService {
       where: { id: bookingId },
       include: bookingInclude,
     });
-    await this.email.send(
+    void this.email.send(
       confirmed.user.email,
       `Đơn đặt sân ${confirmed.bookingCode} đã được xác nhận`,
       `Chủ sân đã xác nhận đơn ${confirmed.bookingCode}.\nSân: ${confirmed.field.name}\nBắt đầu: ${confirmed.startAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}\nKết thúc: ${confirmed.endAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
@@ -155,7 +155,7 @@ export class OwnerBookingsService {
       where: { id: bookingId },
       include: bookingInclude,
     });
-    await this.email.send(
+    void this.email.send(
       rejected.user.email,
       `Đơn đặt sân ${rejected.bookingCode} đã bị từ chối`,
       `Chủ sân đã từ chối đơn ${rejected.bookingCode}.\nSân: ${rejected.field.name}\nLý do: ${reason}`,
@@ -241,19 +241,21 @@ export class OwnerBookingsService {
       include: { sportType: true, operatingHours: { take: 1, orderBy: { dayOfWeek: 'asc' } } },
       orderBy: { name: 'asc' },
     });
-    const schedules = await Promise.all(
-      fields.map(async (field) => ({
+    const schedulesByField = await this.availability.getSchedules(
+      fields.map((field) => field.id),
+      date,
+      date,
+      { includeBookingIds: true },
+    );
+    const schedules = fields.map((field) => ({
         field: {
           id: field.id,
           name: field.name,
           sportType: field.sportType.name,
           isActive: field.isActive,
         },
-        day: (await this.availability.getSchedule(field.id, date, date, {
-          includeBookingIds: true,
-        }))[0],
-      })),
-    );
+        day: schedulesByField.get(field.id)?.[0],
+      }));
     return {
       venue: {
         id: venue.id,

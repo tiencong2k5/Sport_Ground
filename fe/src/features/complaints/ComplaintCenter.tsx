@@ -89,23 +89,24 @@ export function ComplaintCenter({ mode }: Props) {
   const [acting, setActing] = useState(false)
   const [error, setError] = useState('')
 
+  const reloadComplaints = useCallback(async () => {
+    const nextComplaints = await apiRequest<ComplaintRecord[]>('/complaints', { authenticated: true })
+    setComplaints(nextComplaints)
+    writeDataCache(complaintsCacheKey, nextComplaints)
+    setLoading(false)
+  }, [complaintsCacheKey])
+
+  const reloadBookings = useCallback(async () => {
+    if (mode !== 'customer') return
+    const { items } = await getMyBookings({ scope: 'all', limit: 50 })
+    setBookings(items)
+    writeDataCache(bookingsCacheKey, items)
+    setBookingsLoading(false)
+  }, [mode, bookingsCacheKey])
+
   const reload = useCallback(async () => {
-    const complaintRequest = apiRequest<ComplaintRecord[]>('/complaints', { authenticated: true })
-      .then((nextComplaints) => {
-        setComplaints(nextComplaints)
-        writeDataCache(complaintsCacheKey, nextComplaints)
-        setLoading(false)
-      })
-    const bookingRequest = mode === 'customer'
-      ? getMyBookings({ scope: 'all', limit: 50 }).then(({ items }) => {
-          setBookings(items)
-          writeDataCache(bookingsCacheKey, items)
-          setBookingsLoading(false)
-          return items
-        })
-      : Promise.resolve([])
-    await Promise.all([complaintRequest, bookingRequest])
-  }, [mode, complaintsCacheKey, bookingsCacheKey])
+    await Promise.all([reloadComplaints(), reloadBookings()])
+  }, [reloadComplaints, reloadBookings])
 
   useEffect(() => {
     let active = true
@@ -128,7 +129,7 @@ export function ComplaintCenter({ mode }: Props) {
     setError('')
     try {
       await operation()
-      await reload()
+      await reloadComplaints()
     } catch (caught) {
       setError(errorMessage(caught))
       throw caught

@@ -1258,6 +1258,62 @@
   border: 0;
 }
 
+.owner-google-maps-tools {
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--owner-line);
+  border-radius: 12px;
+  background: #f8fbf9;
+}
+
+.owner-google-maps-label {
+  display: block;
+  margin: 12px 0 6px;
+  color: var(--owner-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.owner-google-maps-import {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.owner-google-maps-import input {
+  min-width: 0;
+  flex: 1;
+}
+
+.owner-google-maps-tools > .owner-muted {
+  display: block;
+  margin-top: 7px;
+  line-height: 1.5;
+}
+
+.owner-google-maps-confirm {
+  margin: 8px 0 0;
+  color: var(--owner-muted);
+  font-size: 13px;
+}
+
+.owner-google-maps-confirm a {
+  color: var(--owner-green-strong);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.owner-google-maps-confirm a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+  .owner-google-maps-import {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
 .owner-booking-detail p {
   margin: 0 0 10px;
 }
