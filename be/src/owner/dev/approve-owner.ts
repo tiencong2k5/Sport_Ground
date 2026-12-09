@@ -1,7 +1,4 @@
-/**
- * Duyệt nhanh một tài khoản chủ sân khi phát triển, trong lúc chờ màn hình duyệt của mục 3.
- * Chạy: npm run owner:approve -- <email>
- */
+// npm run owner:approve -- <email>
 import { createDevPrisma } from './dev-prisma';
 
 async function main() {

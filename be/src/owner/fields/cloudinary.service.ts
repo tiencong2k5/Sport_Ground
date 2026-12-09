@@ -74,8 +74,6 @@ export class CloudinaryService {
   }
 
   private credentials() {
-    // Environment values copied from deployment dashboards often contain
-    // accidental spaces; never include those in Cloudinary's signed request.
     const cloudName = this.config.get<string>('CLOUDINARY_CLOUD_NAME')?.trim();
     const apiKey = this.config.get<string>('CLOUDINARY_API_KEY')?.trim();
     const apiSecret = this.config.get<string>('CLOUDINARY_API_SECRET')?.trim();

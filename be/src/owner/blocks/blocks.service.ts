@@ -28,7 +28,6 @@ export class BlocksService {
       where: {
         fieldId,
         ...(query.to ? { startAt: { lt: vnDateMinuteToInstant(addDays(query.to, 1), 0) } } : {}),
-        // Mặc định chỉ hiện các lịch bảo trì chưa kết thúc.
         endAt: { gt: query.from ? vnDateMinuteToInstant(query.from, 0) : new Date() },
       },
       orderBy: { startAt: 'asc' },

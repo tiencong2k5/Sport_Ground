@@ -17,13 +17,11 @@ import { OwnerRegistrationService } from './owner-registration.service';
 export class OwnerRegistrationController {
   constructor(private readonly registration: OwnerRegistrationService) {}
 
-  /** Đăng ký tài khoản chủ sân (công khai). Hồ sơ ở trạng thái PENDING. */
   @Post('register')
   register(@Body() input: RegisterOwnerDto) {
     return this.registration.register(input);
   }
 
-  /** Xem hồ sơ và trạng thái duyệt — dùng được cả khi chưa được duyệt. */
   @UseGuards(JwtAuthGuard)
   @Get('profile')
   getProfile(@CurrentUser() user: AuthenticatedUser) {

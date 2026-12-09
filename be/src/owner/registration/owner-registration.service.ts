@@ -18,7 +18,6 @@ export class OwnerRegistrationService {
     private readonly auth: AuthService,
   ) {}
 
-  /** Tạo tài khoản chủ sân ở trạng thái chờ duyệt và trả về phiên đăng nhập. */
   async register(input: RegisterOwnerDto) {
     if (Buffer.byteLength(input.password, 'utf8') > 72) {
       throw new BadRequestException('Mật khẩu không được vượt quá 72 byte');
@@ -103,10 +102,7 @@ export class OwnerRegistrationService {
     };
   }
 
-  /**
-   * Cập nhật thông tin doanh nghiệp. Nếu hồ sơ đang bị từ chối thì
-   * lần cập nhật này được coi là nộp lại và chuyển về chờ duyệt.
-   */
+  // Hồ sơ đang bị từ chối thì lần cập nhật này tính là nộp lại (về chờ duyệt).
   async updateProfile(userId: string, input: OwnerBusinessDto) {
     const current = await this.prisma.ownerApplication.findFirst({
       where: { userId },

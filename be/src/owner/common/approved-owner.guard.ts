@@ -7,13 +7,7 @@ import {
 import { AuthenticatedUser } from '../../auth/jwt.strategy';
 import { PrismaService } from '../../prisma/prisma.service';
 
-/**
- * Chỉ cho phép chủ sân đã được admin duyệt. Dùng sau JwtAuthGuard:
- * `@UseGuards(JwtAuthGuard, ApprovedOwnerGuard)`.
- *
- * Trạng thái duyệt đọc từ DB (không lấy từ JWT) để chủ sân dùng được
- * ngay sau khi admin duyệt mà không phải đăng nhập lại.
- */
+/** Đọc trạng thái duyệt từ DB (không từ JWT) để dùng được ngay khi admin duyệt. */
 @Injectable()
 export class ApprovedOwnerGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}

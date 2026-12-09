@@ -22,10 +22,7 @@ export class CreateFieldBlockDto {
   @MaxLength(255)
   reason?: string;
 
-  /**
-   * Nếu có đơn đang chờ/đã xác nhận trùng giờ bảo trì:
-   * false (mặc định) → trả 409 kèm danh sách đơn; true → tự từ chối các đơn đó.
-   */
+  /** true: tự từ chối các đơn trùng giờ bảo trì; mặc định trả 409 kèm danh sách đơn. */
   @IsOptional()
   @IsBoolean()
   rejectConflicting?: boolean;

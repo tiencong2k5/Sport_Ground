@@ -1,10 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
-/**
- * Kiểm tra tài nguyên thuộc về chủ sân đang đăng nhập.
- * Trả 404 (thay vì 403) để không lộ sự tồn tại của sân người khác.
- */
+/** Trả 404 thay vì 403 để không lộ sân của chủ khác. */
 @Injectable()
 export class OwnershipService {
   constructor(private readonly prisma: PrismaService) {}

@@ -1,13 +1,58 @@
 import { useState, type FormEvent } from 'react'
 import type { Venue, VenueInput } from '../owner.api'
 import { errorMessage } from '../owner.format'
+import { MapPicker } from './MapPicker'
 import { FormField, Notice } from './ui'
 
 let lastGeocodeRequestAt = 0
 
-type GeocodeResult = { lat: string; lon: string; display_name?: string }
-type PhotonResult = { geometry?: { coordinates?: [number, number] }; properties?: { name?: string; city?: string; street?: string; country?: string } }
+type GeocodeResult = {
+  lat: string
+  lon: string
+  display_name?: string
+  place_rank?: number
+  category?: string
+  type?: string
+  addresstype?: string
+}
+type PhotonResult = {
+  geometry?: { coordinates?: [number, number] }
+  properties?: { name?: string; city?: string; street?: string; housenumber?: string; country?: string; countrycode?: string; osm_key?: string; type?: string }
+}
 type Coordinates = { latitude: number; longitude: number }
+/** Mức chính xác của kết quả tra địa chỉ, dùng để báo cho chủ sân có cần chỉnh ghim không. */
+type Precision = 'exact' | 'street' | 'area'
+type Located = { point: Coordinates; label?: string; precision: Precision }
+
+// Khung bao lãnh thổ Việt Nam: chặn kết quả tra cứu rơi sang nước khác.
+const VIETNAM_BBOX = { minLon: 102.1, minLat: 8.1, maxLon: 109.5, maxLat: 23.4 }
+const insideVietnam = (latitude: number, longitude: number) =>
+  latitude >= VIETNAM_BBOX.minLat && latitude <= VIETNAM_BBOX.maxLat &&
+  longitude >= VIETNAM_BBOX.minLon && longitude <= VIETNAM_BBOX.maxLon
+// Nhà ga, trạm xe buýt… thường trùng tên phố nhưng không phải vị trí sân.
+const TRANSIT_CATEGORIES = new Set(['railway', 'public_transport', 'highway'])
+
+/** Bỏ số nhà, ngõ/ngách/hẻm để tìm theo tên đường khi dữ liệu bản đồ không có số nhà. */
+function streetOnly(address: string) {
+  return address
+    .split(',')
+    .map((part) => part
+      .replace(/\b(ngõ|ngách|hẻm|kiệt|hxh|số)\s*[\w/.-]*\d[\w/.-]*/giu, '')
+      .replace(/^\s*[\d][\w/.-]*\s*/u, '')
+      .trim())
+    .filter(Boolean)
+    .join(', ')
+}
+
+function precisionOf(result: GeocodeResult): Precision | null {
+  const rank = result.place_rank ?? 0
+  if (rank >= 28 && TRANSIT_CATEGORIES.has(result.category ?? '')) return null
+  if (rank >= 28) return 'exact'
+  if (rank >= 26) return 'street'
+  return 'area'
+}
+
+const PRECISION_ORDER: Record<Precision, number> = { exact: 0, street: 1, area: 2 }
 
 function validCoordinates(latitude: number, longitude: number): Coordinates | null {
   return Number.isFinite(latitude) && Number.isFinite(longitude) &&
@@ -57,7 +102,7 @@ async function searchAddress(query: string): Promise<GeocodeResult[]> {
   if (waitMs) await new Promise((resolve) => window.setTimeout(resolve, waitMs))
   lastGeocodeRequestAt = Date.now()
   const params = new URLSearchParams({
-    format: 'jsonv2', limit: '1', countrycodes: 'vn', q: query,
+    format: 'jsonv2', limit: '5', countrycodes: 'vn', q: query,
     'accept-language': 'vi', addressdetails: '1',
   })
   const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
@@ -109,37 +154,68 @@ export function VenueForm({
     setLocationMessage('')
   }
 
+  const showLocated = ({ point, label, precision }: Located, source: string) => {
+    setCoordinates(point)
+    setLocationError('')
+    const where = label ? `: ${label}` : ''
+    if (precision === 'exact') {
+      setLocationMessage(`${source}${where}. Hãy kiểm tra ghim trên bản đồ, bấm vào bản đồ để chỉnh nếu lệch.`)
+    } else {
+      setLocationMessage('')
+      setLocationError(`${source}${where}, nhưng ${precision === 'street' ? 'chỉ đúng tới tuyến đường' : 'chỉ đúng tới khu vực phường/quận'}. Bản đồ không có số nhà này: hãy bấm vào đúng vị trí sân trên bản đồ bên dưới hoặc dán liên kết Google Maps.`)
+    }
+  }
+
   const locateFromAddress = async () => {
     if (address.trim().length < 5) {
       setLocationError('Hãy nhập địa chỉ đầy đủ trước khi tìm vị trí.')
       return
     }
+    const street = streetOnly(address)
     const queries = [
       [address, district, city, 'Việt Nam'],
       [address, city, 'Việt Nam'],
+      ...(street && street !== address.trim() ? [[street, district, city, 'Việt Nam'], [street, city, 'Việt Nam']] : []),
       ...(district.trim() ? [[district, city, 'Việt Nam']] : []),
     ].map((parts) => parts.filter(Boolean).join(', '))
+    const uniqueQueries = [...new Set(queries)]
     setLocationBusy(true)
     setLocationError('')
     setLocationMessage('')
     try {
-      let result: GeocodeResult | undefined
-      let matchedQuery = -1
+      let best: Located | undefined
       let lastProviderError: unknown
       let providerResponded = false
-      for (const [index, query] of queries.entries()) {
+      for (const query of uniqueQueries) {
         try {
           const results = await searchAddress(query)
           providerResponded = true
-          if (results[0]) { result = results[0]; matchedQuery = index; break }
+          const candidates = results
+            .map((item) => ({ item, precision: precisionOf(item), lat: Number(item.lat), lon: Number(item.lon) }))
+            .filter((candidate): candidate is typeof candidate & { precision: Precision } =>
+              candidate.precision !== null && insideVietnam(candidate.lat, candidate.lon))
+            .sort((a, b) => PRECISION_ORDER[a.precision] - PRECISION_ORDER[b.precision])
+          const found = candidates[0]
+          if (found && (!best || PRECISION_ORDER[found.precision] < PRECISION_ORDER[best.precision])) {
+            best = {
+              point: { latitude: Number(found.lat.toFixed(7)), longitude: Number(found.lon.toFixed(7)) },
+              label: found.item.display_name,
+              precision: found.precision,
+            }
+          }
+          // Kết quả theo số nhà hoặc tuyến đường là đủ; dừng để không gọi dịch vụ quá nhiều.
+          if (best && best.precision !== 'area') break
         } catch (caught) {
           lastProviderError = caught
         }
       }
-      if (!result) {
-        for (const [index, query] of queries.entries()) {
+      if (!best) {
+        for (const query of uniqueQueries) {
           try {
-            const params = new URLSearchParams({ q: query, lang: 'vi', limit: '5' })
+            const params = new URLSearchParams({
+              q: query, lang: 'default', limit: '5',
+              bbox: `${VIETNAM_BBOX.minLon},${VIETNAM_BBOX.minLat},${VIETNAM_BBOX.maxLon},${VIETNAM_BBOX.maxLat}`,
+            })
             const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
               headers: { Accept: 'application/json' },
               signal: AbortSignal.timeout(10000),
@@ -147,12 +223,20 @@ export function VenueForm({
             if (!response.ok) continue
             providerResponded = true
             const payload = await response.json() as { features?: PhotonResult[] }
-            const features = payload.features ?? []
-            const feature = features.find((item) => item.properties?.country?.toLowerCase().includes('viet')) ?? features[0]
+            // Chỉ nhận kết quả nằm trong Việt Nam; không lấy kết quả đầu tiên ở nước khác.
+            const feature = (payload.features ?? []).find((item) => {
+              const point = item.geometry?.coordinates
+              return point && insideVietnam(point[1], point[0]) &&
+                (item.properties?.countrycode ?? 'VN').toUpperCase() === 'VN'
+            })
             const point = feature?.geometry?.coordinates
-            if (point) {
-              result = { lon: String(point[0]), lat: String(point[1]), display_name: [feature?.properties?.name, feature?.properties?.street, feature?.properties?.city, feature?.properties?.country].filter(Boolean).join(', ') }
-              matchedQuery = index
+            if (point && feature) {
+              const props = feature.properties ?? {}
+              best = {
+                point: { latitude: Number(point[1].toFixed(7)), longitude: Number(point[0].toFixed(7)) },
+                label: [props.housenumber, props.name, props.street, props.city].filter(Boolean).join(', '),
+                precision: props.housenumber || props.type === 'house' ? 'exact' : props.type === 'street' ? 'street' : 'area',
+              }
               break
             }
           } catch (caught) {
@@ -160,16 +244,11 @@ export function VenueForm({
           }
         }
       }
-      if (!result) {
-        if (!providerResponded && lastProviderError) throw new Error('Không kết nối được dịch vụ bản đồ. Hãy kiểm tra mạng, thử lại hoặc dùng GPS hiện tại.')
-        throw new Error('Chưa tìm thấy địa chỉ này trên bản đồ. Hãy nhập số nhà/tên đường cùng quận, hoặc dùng GPS hiện tại.')
+      if (!best) {
+        if (!providerResponded && lastProviderError) throw new Error('Không kết nối được dịch vụ bản đồ. Hãy kiểm tra mạng, thử lại hoặc bấm chọn vị trí trên bản đồ.')
+        throw new Error('Chưa tìm thấy địa chỉ này trên bản đồ. Hãy bấm chọn vị trí sân trên bản đồ bên dưới hoặc dán liên kết Google Maps.')
       }
-      setCoordinates({
-        latitude: Number(Number(result.lat).toFixed(7)),
-        longitude: Number(Number(result.lon).toFixed(7)),
-      })
-      const approximate = matchedQuery === 2
-      setLocationMessage(`${approximate ? 'Chỉ xác định được vị trí khu vực' : 'Đã tìm thấy'}${result.display_name ? `: ${result.display_name}` : ''}. Vui lòng kiểm tra ghim trên bản đồ.`)
+      showLocated(best, 'Đã tìm thấy')
     } catch (caught) {
       setLocationError(caught instanceof Error ? caught.message : 'Không thể tra cứu địa chỉ.')
     } finally {
@@ -186,15 +265,24 @@ export function VenueForm({
     setLocationError('')
     setLocationMessage('')
     navigator.geolocation.getCurrentPosition((position) => {
+      const accuracy = Math.round(position.coords.accuracy)
       setCoordinates({
         latitude: Number(position.coords.latitude.toFixed(7)),
         longitude: Number(position.coords.longitude.toFixed(7)),
       })
+      // Máy tính không có GPS thường định vị theo Wi-Fi/IP, có thể lệch hàng km.
+      if (accuracy > 50) {
+        setLocationError(`Vị trí hiện tại chỉ chính xác khoảng ±${accuracy.toLocaleString('vi-VN')} m (thiết bị không có GPS hoặc đang định vị theo mạng). Hãy bấm vào đúng vị trí sân trên bản đồ, hoặc lấy vị trí bằng điện thoại khi đứng tại sân.`)
+      } else {
+        setLocationMessage(`Đã lấy vị trí hiện tại (sai số khoảng ±${accuracy} m). Hãy kiểm tra ghim trên bản đồ.`)
+      }
       setLocationBusy(false)
-    }, () => {
-      setLocationError('Không lấy được vị trí. Hãy cho phép truy cập vị trí hoặc tìm theo địa chỉ.')
+    }, (failure) => {
+      setLocationError(failure.code === failure.PERMISSION_DENIED
+        ? 'Trình duyệt chưa được phép truy cập vị trí. Hãy cho phép quyền vị trí, tìm theo địa chỉ hoặc bấm chọn trên bản đồ.'
+        : 'Không lấy được vị trí. Hãy tìm theo địa chỉ hoặc bấm chọn trên bản đồ.')
       setLocationBusy(false)
-    }, { timeout: 10000 })
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
   }
 
   const importGoogleMapsLocation = () => {
@@ -232,7 +320,7 @@ export function VenueForm({
     if (input.city.length < 2) problems.push('Nhập tỉnh/thành phố')
     const locationChanged = !venue || input.address !== venue.address || input.district !== venue.district || input.city !== venue.city
     if (locationChanged && (input.latitude === undefined || input.longitude === undefined)) {
-      problems.push('Hãy lấy vị trí hiện tại hoặc tìm vị trí theo địa chỉ')
+      problems.push('Hãy xác định vị trí sân: tìm theo địa chỉ, lấy vị trí hiện tại hoặc bấm chọn trên bản đồ')
     }
     if (!venue && (!image || image.size === 0)) problems.push('Hãy tải ảnh cơ sở lên')
     if (image?.size && image.size > 10 * 1024 * 1024) problems.push('Ảnh tối đa 10 MB')
@@ -310,17 +398,21 @@ export function VenueForm({
         <Notice>{locationError}</Notice>
         <Notice tone="success">{locationMessage}</Notice>
         {coordinates.latitude != null && coordinates.longitude != null && (
-          <>
-            <p className="owner-muted">Đã xác định vị trí: {coordinates.latitude}, {coordinates.longitude}</p>
-            <div className="owner-map-preview">
-              <iframe
-                title="Vị trí cụm sân"
-                loading="lazy"
-                src={`https://www.openstreetmap.org/export/embed.html?bbox=${coordinates.longitude - 0.01}%2C${coordinates.latitude - 0.01}%2C${coordinates.longitude + 0.01}%2C${coordinates.latitude + 0.01}&layer=mapnik&marker=${coordinates.latitude}%2C${coordinates.longitude}`}
-              />
-            </div>
-            {googleMapsSearch && <p className="owner-google-maps-confirm">Ghim đã lưu cho chỉ đường: <a href={googleMapsSearch} target="_blank" rel="noreferrer">Mở vị trí này trong Google Maps ↗</a></p>}
-          </>
+          <p className="owner-muted">Đã xác định vị trí: {coordinates.latitude}, {coordinates.longitude}</p>
+        )}
+        <MapPicker
+          value={coordinates.latitude != null && coordinates.longitude != null
+            ? { latitude: coordinates.latitude, longitude: coordinates.longitude }
+            : undefined}
+          disabled={locationBusy}
+          onChange={(point) => {
+            setCoordinates(point)
+            setLocationError('')
+            setLocationMessage('Đã đặt ghim theo vị trí bạn chọn trên bản đồ.')
+          }}
+        />
+        {coordinates.latitude != null && coordinates.longitude != null && googleMapsSearch && (
+          <p className="owner-google-maps-confirm">Ghim đã lưu cho chỉ đường: <a href={googleMapsSearch} target="_blank" rel="noreferrer">Mở vị trí này trong Google Maps ↗</a></p>
         )}
       </div>
       {!venue && <FormField label="Ảnh cơ sở" wide><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></FormField>}

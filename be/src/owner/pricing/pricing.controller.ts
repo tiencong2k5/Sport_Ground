@@ -37,7 +37,6 @@ export class PricingController {
     return this.pricing.setRules(user.userId, fieldId, input);
   }
 
-  /** Xem thử giá của một khoảng thời gian, ví dụ để kiểm tra bảng giá vừa nhập. */
   @Get('price-quote')
   quote(
     @CurrentUser() user: AuthenticatedUser,

@@ -1,19 +1,12 @@
-/**
- * Tiện ích thời gian theo giờ Việt Nam (UTC+7, không có giờ mùa hè).
- * Giờ mở cửa, khung giá được lưu bằng "số phút từ 0h" theo giờ VN;
- * thời điểm đặt sân lưu trong DB dạng timestamptz (UTC).
- */
+// Giờ VN cố định UTC+7; giờ mở cửa/khung giá lưu theo số phút từ 0h giờ VN.
 export const VN_OFFSET_MINUTES = 7 * 60;
 export const MINUTES_PER_DAY = 24 * 60;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = MINUTES_PER_DAY * MS_PER_MINUTE;
 
 export interface VnDateParts {
-  /** YYYY-MM-DD theo giờ VN */
   date: string;
-  /** 0 = Chủ nhật ... 6 = Thứ bảy */
   dayOfWeek: number;
-  /** Số phút từ 0h theo giờ VN */
   minute: number;
 }
 
@@ -26,7 +19,6 @@ export function toVnParts(instant: Date): VnDateParts {
   };
 }
 
-/** Thời điểm UTC tương ứng với `date` (YYYY-MM-DD, giờ VN) + `minute` phút. */
 export function vnDateMinuteToInstant(date: string, minute: number): Date {
   const [year, month, day] = date.split('-').map(Number);
   return new Date(

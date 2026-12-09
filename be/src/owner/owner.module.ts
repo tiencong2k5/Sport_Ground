@@ -20,11 +20,7 @@ import { RevenueService } from './revenue/revenue.service';
 import { VenuesController } from './venues/venues.controller';
 import { VenuesService } from './venues/venues.service';
 
-/**
- * Mục 2 – Chủ sở hữu & Quản lý sân. Mọi API nằm dưới /api/v1/owner/*.
- * Export PricingService và AvailabilityService để mục 1 dùng khi tạo đơn
- * (tính totalPrice, kiểm tra giờ mở cửa và lịch bảo trì).
- */
+// Export PricingService, AvailabilityService cho mục 1 dùng khi tạo đơn.
 @Module({
   imports: [AuthModule, NotificationsModule],
   controllers: [
