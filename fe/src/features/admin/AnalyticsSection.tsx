@@ -21,9 +21,8 @@ export function AnalyticsSection() {
 
   useEffect(() => {
     let active = true
-    setError('')
     getAdminAnalytics(days)
-      .then((result) => { if (active) setData(result) })
+      .then((result) => { if (active) { setError(''); setData(result) } })
       .catch((caught: unknown) => { if (active) setError(caught instanceof Error ? caught.message : 'Không tải được biểu đồ.') })
     return () => { active = false }
   }, [days])
@@ -137,16 +136,14 @@ function Donut({ items }: { items: { label: string; value: number; color?: strin
   const total = items.reduce((sum, i) => sum + i.value, 0)
   if (!total) return <Empty />
   const R = 52, C = 2 * Math.PI * R
-  let offset = 0
+  const offsets = items.map((_, i) => items.slice(0, i).reduce((sum, x) => sum + (x.value / total) * C, 0))
   return (
     <div className="admin-donut">
       <svg viewBox="0 0 140 140" role="img" aria-label="Biểu đồ tròn">
         <g transform="rotate(-90 70 70)">
           {items.map((item, i) => {
             const len = (item.value / total) * C
-            const el = <circle key={item.label} cx="70" cy="70" r={R} fill="none" stroke={item.color ?? COLORS[i % COLORS.length]} strokeWidth="22" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset}><title>{`${item.label}: ${item.value}`}</title></circle>
-            offset += len
-            return el
+            return <circle key={item.label} cx="70" cy="70" r={R} fill="none" stroke={item.color ?? COLORS[i % COLORS.length]} strokeWidth="22" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offsets[i]}><title>{`${item.label}: ${item.value}`}</title></circle>
           })}
         </g>
         <text x="70" y="68" textAnchor="middle" fontSize="20" fontWeight="700" fill="#202820">{total}</text>
