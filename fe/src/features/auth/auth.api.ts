@@ -5,13 +5,20 @@ export interface AuthUser {
   id: string
   email: string
   name: string
+  phone: string | null
   roles: string[]
+  status?: string
+  lockedAt?: string | null
+  lockedReason?: string | null
 }
 
 export interface CurrentUser {
   userId: string
   email: string
+  name: string
+  phone: string | null
   roles: string[]
+  status: string
 }
 
 export interface AuthResponse {
@@ -31,17 +38,6 @@ export interface RegisterInput {
 export interface LoginInput {
   email: string
   password: string
-}
-
-const TOKEN_KEY = 'accessToken'
-const USER_KEY = 'authUser'
-const SESSION_EVENT = 'auth-session-change'
-
-export function saveSession(session: AuthResponse) {
-  sessionStorage.setItem(TOKEN_KEY, session.accessToken)
-  sessionStorage.setItem('refreshToken', session.refreshToken)
-  sessionStorage.setItem(USER_KEY, JSON.stringify(session.user))
-  window.dispatchEvent(new Event(SESSION_EVENT))
 }
 
 export async function register(input: RegisterInput) {
@@ -68,21 +64,37 @@ export function getCurrentUser() {
   })
 }
 
-export function logout() {
-  sessionStorage.removeItem(TOKEN_KEY)
-  sessionStorage.removeItem('refreshToken')
-  sessionStorage.removeItem(USER_KEY)
-  window.dispatchEvent(new Event(SESSION_EVENT))
+export function getRoleHome(roles: readonly string[]) {
+  if (roles.includes('ADMIN')) return '/admin'
+  if (roles.includes('OWNER')) return '/owner'
+  if (roles.includes('CUSTOMER')) return '/customer'
+  return '/login'
 }
 
-// Cache theo chuỗi JSON để useSyncExternalStore nhận cùng một object giữa các lần render
-let cachedRaw: string | null = null
+export function saveSession(session: AuthResponse) {
+  sessionStorage.setItem('accessToken', session.accessToken)
+  sessionStorage.setItem('refreshToken', session.refreshToken)
+  sessionStorage.setItem('authUser', JSON.stringify(session.user))
+  window.dispatchEvent(new Event('auth-session-change'))
+}
+
+export function logout() {
+  sessionStorage.removeItem('accessToken')
+  sessionStorage.removeItem('refreshToken')
+  sessionStorage.removeItem('authUser')
+  window.dispatchEvent(new Event('auth-session-change'))
+}
+
+let cachedUserJson: string | null = null
 let cachedUser: AuthUser | null = null
 
-function readUser(): AuthUser | null {
-  const raw = sessionStorage.getItem(TOKEN_KEY) ? sessionStorage.getItem(USER_KEY) : null
-  if (raw !== cachedRaw) {
-    cachedRaw = raw
+function readCurrentUser() {
+  if (typeof window === 'undefined') return null
+  const raw = sessionStorage.getItem('accessToken')
+    ? sessionStorage.getItem('authUser')
+    : null
+  if (raw !== cachedUserJson) {
+    cachedUserJson = raw
     try {
       cachedUser = raw ? (JSON.parse(raw) as AuthUser) : null
     } catch {
@@ -92,12 +104,15 @@ function readUser(): AuthUser | null {
   return cachedUser
 }
 
-function subscribe(onChange: () => void) {
-  window.addEventListener(SESSION_EVENT, onChange)
-  return () => window.removeEventListener(SESSION_EVENT, onChange)
+function subscribeToSession(onChange: () => void) {
+  window.addEventListener('auth-session-change', onChange)
+  return () => window.removeEventListener('auth-session-change', onChange)
 }
 
-/** Người dùng đang đăng nhập (lưu trong sessionStorage) */
 export function useCurrentUser() {
-  return useSyncExternalStore(subscribe, readUser, () => null)
+  return useSyncExternalStore(subscribeToSession, readCurrentUser, () => null)
+}
+
+export function getStoredAuthUser() {
+  return readCurrentUser()
 }

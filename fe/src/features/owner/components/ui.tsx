@@ -54,9 +54,9 @@ export function FormField({
   )
 }
 
-export function Card({ title, actions, children }: { title?: string; actions?: ReactNode; children: ReactNode }) {
+export function Card({ title, actions, children, className = '' }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className="owner-card">
+    <section className={`owner-card ${className}`.trim()}>
       {(title || actions) && (
         <div className="owner-card-header">
           {title && <h2>{title}</h2>}

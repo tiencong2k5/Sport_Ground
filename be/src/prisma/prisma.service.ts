@@ -13,8 +13,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
     if (!connectionString) {
       throw new Error('DATABASE_URL or DATABASE_URL_POOLED is required');
     }
-    // Prisma's timestamptz decoder expects PostgreSQL to return UTC timestamps.
-    const pool = new Pool({ connectionString, options: '-c timezone=UTC' });
+    const pool = new Pool({ connectionString });
     super({ adapter: new PrismaPg(pool) });
     this.pool = pool;
   }

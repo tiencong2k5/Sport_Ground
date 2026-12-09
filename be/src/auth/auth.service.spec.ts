@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
+import * as bcrypt from 'bcrypt';
 import { UserWithRoles } from '../users/users.service';
 import { UsersService } from '../users/users.service';
 
@@ -22,6 +23,10 @@ const userFixture = (
     passwordHash: 'not-used-by-disabled-account',
     avatarUrl: null,
     status,
+    tokenVersion: 0,
+    lockedAt: null,
+    lockedReason: null,
+    lockedById: null,
     createdAt: now,
     updatedAt: now,
     roles: [
@@ -39,7 +44,7 @@ const userFixture = (
 function createService(options: {
   user?: UserWithRoles | null;
   emailFound?: boolean;
-  verifiedPayload?: { sub: string; tokenUse: string };
+  verifiedPayload?: { sub: string; tokenUse: string; tokenVersion?: number };
   onCreateRole?: (roleName: string) => void;
 } = {}) {
   const user = options.user ?? userFixture('CUSTOMER');
@@ -99,6 +104,40 @@ describe('AuthService', () => {
       service.login({ email: 'member@example.com', password: 'StrongPass123' }),
       UnauthorizedException,
     );
+  });
+
+  it('lets a locked owner sign in to submit an appeal', async () => {
+    const owner = {
+      ...userFixture('OWNER', 'LOCKED'),
+      passwordHash: await bcrypt.hash('StrongPass123', 4),
+    };
+    const service = createService({ user: owner });
+
+    const session = await service.login({
+      email: owner.email,
+      password: 'StrongPass123',
+    });
+
+    assert.equal(session.user.status, 'LOCKED');
+    assert.deepEqual(session.user.roles, ['OWNER']);
+    assert.equal(session.user.lockedReason, null);
+  });
+
+  it('invalidates an old locked-owner refresh token after a lock version changes', async () => {
+    const owner = {
+      ...userFixture('OWNER', 'LOCKED'),
+      tokenVersion: 1,
+    };
+    const service = createService({
+      user: owner,
+      verifiedPayload: {
+        sub: owner.id,
+        tokenUse: 'refresh',
+        tokenVersion: 0,
+      },
+    });
+
+    await assert.rejects(service.refresh('old-refresh-token'), UnauthorizedException);
   });
 
   it('rejects an access token presented to the refresh endpoint', async () => {

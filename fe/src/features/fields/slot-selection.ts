@@ -66,6 +66,8 @@ export function selectionRange(selection: SlotSelection) {
     endAt: last.endAt,
     startTime: first.startTime,
     endTime: last.endTime,
-    price: selection.slots.reduce((sum, slot) => sum + slot.price, 0),
+    price: selection.slots.every((slot) => slot.price !== null)
+      ? selection.slots.reduce((sum, slot) => sum + (slot.price ?? 0), 0)
+      : null,
   }
 }

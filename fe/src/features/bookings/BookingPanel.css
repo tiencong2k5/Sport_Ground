@@ -41,6 +41,21 @@
   font-size: 12px;
 }
 
+.booking-contact {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid #e4e9e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #6b7b70;
+  font-size: 12px;
+}
+
+.booking-contact strong {
+  color: #244432;
+}
+
 .hold-timer {
   margin: 0;
   padding: 9px 12px;
@@ -65,6 +80,29 @@
   font-size: 13px;
   resize: vertical;
 }
+
+.booking-info-section {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e4e9e1;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.booking-info-section h3 { margin: 0; color: #244432; font-size: 14px; }
+.booking-info-section dl { display: grid; grid-template-columns: minmax(130px, .65fr) 1.35fr; gap: 7px 12px; margin: 0; font-size: 12px; }
+.booking-info-section dt { color: #78857c; }
+.booking-info-section dd { min-width: 0; margin: 0; color: #24352b; font-weight: 600; overflow-wrap: anywhere; }
+.booking-contact-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.booking-slot-list { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; color: #6b7b70; font-size: 12px; }
+.booking-slot-list span { padding: 5px 8px; border-radius: 6px; background: #eef7f1; color: #1b7347; font-weight: 700; }
+.booking-price-lines { display: grid; gap: 7px; }
+.booking-price-lines > div, .booking-total-row { display: flex; justify-content: space-between; gap: 12px; color: #5f6e64; font-size: 12px; }
+.booking-price-lines strong { color: #244432; }
+.booking-total-row { padding-top: 10px; border-top: 1px solid #e4e9e1; font-size: 14px; font-weight: 700; }
+.booking-total-row strong { color: #1b7347; font-size: 18px; }
+.booking-confirm-actions { justify-content: flex-start; }
 
 .booking-panel input[aria-invalid='true'] {
   border-color: #d66b55;
@@ -92,4 +130,7 @@
   .booking-summary > div:first-child {
     grid-column: 1 / -1;
   }
+  .booking-contact-fields { grid-template-columns: 1fr; }
+  .booking-info-section dl { grid-template-columns: 1fr; gap: 3px; }
+  .booking-info-section dd { margin-bottom: 7px; }
 }

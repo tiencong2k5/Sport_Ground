@@ -37,6 +37,8 @@ export interface Venue {
   city: string
   phone: string | null
   description: string | null
+  latitude?: number | null
+  longitude?: number | null
   imageUrls: string[]
   slotMinutes: number
   isActive: boolean
@@ -66,6 +68,7 @@ export interface OwnerField {
   isActive: boolean
   venueId: string
   slotDuration: number
+  imageUrls: string[]
   priceRules?: PriceRule[]
 }
 
@@ -95,7 +98,7 @@ export interface OwnerBooking {
   rejectReason: string | null
   cancellationReason?: string | null
   createdAt: string
-  user: { id: string; name: string; email: string }
+  user: { id: string; name: string; email: string; phone: string | null }
   field: {
     id: string
     name: string
@@ -169,6 +172,7 @@ export interface OwnerOverview {
   pendingBookings: number
   activeVenues: number
   activeFields: number
+  maintenanceFields: number
 }
 
 export interface PriceQuote {
@@ -204,6 +208,8 @@ export interface VenueInput {
   city: string
   phone?: string
   description?: string
+  latitude?: number
+  longitude?: number
   isActive?: boolean
 }
 
@@ -278,7 +284,14 @@ export const getOverview = () => apiRequest<OwnerOverview>('/owner/overview', au
 
 export const getVenues = () => apiRequest<Venue[]>('/owner/venues', auth)
 export const getVenue = (venueId: string) => apiRequest<VenueDetail>(`/owner/venues/${id(venueId)}`, auth)
-export const createVenue = (input: VenueInput) => apiRequest<Venue>('/owner/venues', json('POST', input))
+export const createVenue = async (input: VenueInput, image: File): Promise<{ id: string }> => {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined && value !== null) body.append(key, String(value))
+  }
+  body.append('image', await optimizeUploadImage(image))
+  return apiRequest<{ id: string }>('/owner/venues', { ...auth, method: 'POST', body })
+}
 export const updateVenue = (venueId: string, input: Partial<VenueInput>) =>
   apiRequest<Venue>(`/owner/venues/${id(venueId)}`, json('PATCH', input))
 export const deleteVenue = (venueId: string) =>
@@ -286,11 +299,65 @@ export const deleteVenue = (venueId: string) =>
     ...auth,
     method: 'DELETE',
   })
-export const setVenueHours = (venueId: string, days: OperatingHour[]) =>
-  apiRequest<OperatingHour[]>(`/owner/venues/${id(venueId)}/hours`, json('PUT', { days }))
+export const setVenueHours = (
+  venueId: string,
+  days: Pick<OperatingHour, 'dayOfWeek' | 'openMinute' | 'closeMinute' | 'isClosed'>[],
+) =>
+  apiRequest<OperatingHour[]>(
+    `/owner/venues/${id(venueId)}/hours`,
+    json('PUT', {
+      days: days.map(({ dayOfWeek, openMinute, closeMinute, isClosed }) => ({
+        dayOfWeek,
+        openMinute,
+        closeMinute,
+        isClosed,
+      })),
+    }),
+  )
 
-export const createField = (venueId: string, input: FieldInput) =>
-  apiRequest<OwnerField>(`/owner/venues/${id(venueId)}/fields`, json('POST', input))
+export const createField = async (venueId: string, input: FieldInput, image: File): Promise<{ id: string }> => {
+  const body = new FormData()
+  body.append('name', input.name)
+  body.append('sportType', input.sportType)
+  body.append('pricePerHour', String(input.pricePerHour))
+  body.append('slotDuration', String(input.slotDuration ?? 60))
+  if (input.description) body.append('description', input.description)
+  body.append('image', await optimizeUploadImage(image))
+  return apiRequest<{ id: string }>(`/owner/venues/${id(venueId)}/fields`, {
+    ...auth,
+    method: 'POST',
+    body,
+  })
+}
+
+/** Shrink large photos in the browser before sending them through the API to Cloudinary. */
+async function optimizeUploadImage(image: File): Promise<File> {
+  if (image.size < 1024 * 1024 || typeof createImageBitmap === 'undefined') return image
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(image)
+  } catch {
+    return image
+  }
+
+  try {
+    const maxDimension = 1920
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) return image
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82))
+    if (!blob || blob.size >= image.size || !['image/webp', 'image/jpeg', 'image/png'].includes(blob.type)) return image
+    const extension = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/png' ? 'png' : 'jpg'
+    const baseName = image.name.replace(/\.[^.]+$/, '') || 'sports-facility'
+    return new File([blob], `${baseName}.${extension}`, { type: blob.type, lastModified: image.lastModified })
+  } finally {
+    bitmap.close()
+  }
+}
 export const getField = (fieldId: string) => apiRequest<FieldDetail>(`/owner/fields/${id(fieldId)}`, auth)
 export const updateField = (fieldId: string, input: Partial<FieldInput>) =>
   apiRequest<OwnerField>(`/owner/fields/${id(fieldId)}`, json('PATCH', input))
@@ -320,6 +387,8 @@ export const confirmBooking = (bookingId: string) =>
   apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/confirm`, { ...auth, method: 'PATCH' })
 export const rejectBooking = (bookingId: string, reason: string) =>
   apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/reject`, json('PATCH', { reason }))
+export const completeBooking = (bookingId: string) =>
+  apiRequest<OwnerBooking>(`/owner/bookings/${id(bookingId)}/complete`, { ...auth, method: 'PATCH' })
 
 export const getVenueSchedule = (venueId: string, date: string) =>
   apiRequest<VenueSchedule>(`/owner/venues/${id(venueId)}/schedule${toQuery({ date })}`, auth)

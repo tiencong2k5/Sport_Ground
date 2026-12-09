@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createField, deleteField, updateField, type FieldInput, type OwnerField } from '../owner.api'
 import { errorMessage, formatMoney } from '../owner.format'
 import { Empty, FormField, Notice } from './ui'
+import { getFieldFilterOptions } from '../../fields/fields.api'
 
-const SPORT_TYPES = ['Bóng đá 5', 'Bóng đá 7', 'Bóng đá 11', 'Cầu lông', 'Tennis', 'Pickleball', 'Bóng rổ', 'Bóng chuyền']
+type FieldFormInput = FieldInput & { image?: File }
 
 /** Quản lý sân con (Sân 1, Sân 2…) của một cụm sân. */
 export function FieldsManager({
@@ -18,6 +19,13 @@ export function FieldsManager({
   const [editing, setEditing] = useState<OwnerField | 'new' | null>(null)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  const [sportTypes, setSportTypes] = useState<string[]>([])
+
+  useEffect(() => {
+    getFieldFilterOptions()
+      .then(({ sportTypes: options }) => setSportTypes(options))
+      .catch(() => setError('Không tải được danh sách môn thể thao từ hệ thống.'))
+  }, [])
 
   const remove = async (field: OwnerField) => {
     if (!window.confirm(`Xóa ${field.name}?`)) return
@@ -52,6 +60,7 @@ export function FieldsManager({
           <thead>
             <tr>
               <th>Tên sân</th>
+              <th>Ảnh sân</th>
               <th>Môn</th>
               <th>Giá mặc định</th>
               <th>Trạng thái</th>
@@ -66,6 +75,7 @@ export function FieldsManager({
                     <strong>{field.name}</strong>
                   </a>
                 </td>
+                <td>{field.imageUrls[0] ? <img className="owner-field-thumbnail" src={field.imageUrls[0]} alt={`Ảnh ${field.name}`} loading="lazy" /> : 'Chưa có ảnh'}</td>
                 <td>{field.sportType}</td>
                 <td>{formatMoney(field.pricePerHour)}/giờ</td>
                 <td>
@@ -94,10 +104,19 @@ export function FieldsManager({
         <FieldForm
           key={editing === 'new' ? 'new' : editing.id}
           field={editing === 'new' ? undefined : editing}
+          sportTypes={sportTypes}
           onCancel={() => setEditing(null)}
           onSubmit={async (input) => {
-            if (editing === 'new') await createField(venueId, input)
-            else await updateField(editing.id, input)
+            if (editing === 'new') {
+              if (!input.image) throw new Error('Vui lòng chọn ảnh sân.')
+              const { image, ...values } = input
+              await createField(venueId, values, image)
+            }
+            else {
+              const updateInput = { ...input }
+              delete updateInput.image
+              await updateField(editing.id, updateInput)
+            }
             setInfo(editing === 'new' ? `Đã thêm ${input.name}.` : `Đã cập nhật ${input.name}.`)
             setEditing(null)
             onChanged()
@@ -116,11 +135,13 @@ export function FieldsManager({
 
 function FieldForm({
   field,
+  sportTypes,
   onSubmit,
   onCancel,
 }: {
   field?: OwnerField
-  onSubmit: (input: FieldInput) => Promise<void>
+  sportTypes: string[]
+  onSubmit: (input: FieldFormInput) => Promise<void>
   onCancel: () => void
 }) {
   const [error, setError] = useState('')
@@ -129,15 +150,20 @@ function FieldForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const input: FieldInput = {
+    const selectedImage = form.get('image')
+    const input: FieldFormInput = {
       name: String(form.get('name')).trim(),
       sportType: String(form.get('sportType')).trim(),
       description: String(form.get('description')).trim() || undefined,
       pricePerHour: Number(form.get('pricePerHour')),
       slotDuration: Number(form.get('slotDuration')),
+      image: selectedImage instanceof File && selectedImage.size > 0 ? selectedImage : undefined,
     }
     if (!input.name) return setError('Nhập tên sân.')
     if (input.sportType.length < 2) return setError('Chọn hoặc nhập môn thể thao.')
+    if (!field && !input.image) return setError('Vui lòng chọn ảnh sân.')
+    if (input.image && !['image/jpeg', 'image/png', 'image/webp'].includes(input.image.type)) return setError('Ảnh cần có định dạng JPG, PNG hoặc WebP.')
+    if (input.image && input.image.size > 10 * 1024 * 1024) return setError('Ảnh cần nhỏ hơn 10 MB.')
     if (!Number.isInteger(input.pricePerHour) || input.pricePerHour < 0) return setError('Giá phải là số nguyên ≥ 0.')
     setSaving(true)
     setError('')
@@ -157,12 +183,12 @@ function FieldForm({
         <input name="name" defaultValue={field?.name} placeholder="Sân 1" />
       </FormField>
       <FormField label="Môn thể thao">
-        <input name="sportType" list="owner-sport-types" defaultValue={field?.sportType ?? 'Bóng đá 5'} />
-        <datalist id="owner-sport-types">
-          {SPORT_TYPES.map((type) => (
-            <option key={type} value={type} />
+        <select name="sportType" defaultValue={field?.sportType ?? ''} required>
+          <option value="" disabled>Chọn môn thể thao</option>
+          {[...new Set([...sportTypes, ...(field?.sportType ? [field.sportType] : [])])].map((type) => (
+            <option key={type} value={type}>{type}</option>
           ))}
-        </datalist>
+        </select>
       </FormField>
       <FormField label="Giá mặc định (đ/giờ)" hint="Dùng khi khung giờ không thuộc bảng giá nào">
         <input name="pricePerHour" type="number" min={0} step={10000} defaultValue={field?.pricePerHour ?? 300000} />
@@ -177,6 +203,15 @@ function FieldForm({
       <FormField label="Mô tả">
         <input name="description" defaultValue={field?.description ?? ''} placeholder="Cỏ nhân tạo, có mái che…" />
       </FormField>
+      {field ? (
+        <FormField label="Ảnh sân hiện tại">
+          {field.imageUrls[0] ? <img className="owner-field-form-image" src={field.imageUrls[0]} alt={`Ảnh ${field.name}`} /> : <span>Chưa có ảnh</span>}
+        </FormField>
+      ) : (
+        <FormField label="Ảnh sân *" hint="JPG, PNG hoặc WebP, tối đa 10 MB">
+          <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+        </FormField>
+      )}
       <div className="owner-form-actions owner-field--wide">
         <button type="button" className="owner-button" onClick={onCancel}>
           Hủy

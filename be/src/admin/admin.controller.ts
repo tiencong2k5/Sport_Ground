@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -13,8 +14,8 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
 import { AdminService } from './admin.service';
+import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
 import { ReviewOwnerApplicationDto } from './dto/review-owner-application.dto';
-import { UpdateComplaintDto } from './dto/update-complaint.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 
 @Controller('admin')
@@ -23,9 +24,31 @@ import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
+  @Get('dashboard')
+  getDashboard() {
+    return this.admin.getDashboard();
+  }
+
+  @Get('analytics')
+  getAnalytics(@Query('days') days?: string) {
+    return this.admin.getAnalytics(days ? Number(days) : undefined);
+  }
+
+  @Get('owners')
+  listOwners() {
+    return this.admin.listOwners();
+  }
+
   @Get('users')
-  listUsers() {
-    return this.admin.listUsers();
+  listUsers(@Query() query: AdminUsersQueryDto) {
+    return this.admin.listUsers(query.search);
+  }
+
+  @Get('users/:userId')
+  getUser(
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.admin.getUser(userId);
   }
 
   @Patch('users/:userId/status')
@@ -34,7 +57,12 @@ export class AdminController {
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() input: UpdateUserStatusDto,
   ) {
-    return this.admin.updateUserStatus(user.userId, userId, input.status);
+    return this.admin.updateUserStatus(user.userId, userId, input.status, input.reason);
+  }
+
+  @Patch('owners/:ownerId/fields/restore')
+  restoreOwnerFields(@Param('ownerId', ParseUUIDPipe) ownerId: string) {
+    return this.admin.restoreOwnerFields(ownerId);
   }
 
   @Get('owner-applications')
@@ -51,16 +79,4 @@ export class AdminController {
     return this.admin.reviewOwnerApplication(user.userId, applicationId, input);
   }
 
-  @Get('complaints')
-  listComplaints() {
-    return this.admin.listComplaints();
-  }
-
-  @Patch('complaints/:complaintId')
-  updateComplaint(
-    @Param('complaintId', ParseUUIDPipe) complaintId: string,
-    @Body() input: UpdateComplaintDto,
-  ) {
-    return this.admin.updateComplaint(complaintId, input);
-  }
 }

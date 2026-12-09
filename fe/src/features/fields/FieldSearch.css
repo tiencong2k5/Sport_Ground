@@ -153,6 +153,15 @@
   border-color: #b7d4c0;
 }
 
+.result-image {
+  width: calc(100% + 32px);
+  height: 150px;
+  margin: -16px -16px 13px;
+  border-radius: 9px 9px 0 0;
+  background: #edf2ed;
+  object-fit: cover;
+}
+
 .result-sport {
   align-self: flex-start;
   margin-bottom: 10px;

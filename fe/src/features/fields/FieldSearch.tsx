@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   getFieldFilterOptions,
+  getCachedDefaultFields,
+  getCachedFieldSearch,
+  getCachedFieldFilters,
   searchFields,
   type FieldFilterOptions,
   type FieldSearchParams,
@@ -26,14 +29,6 @@ const EMPTY_FORM: SearchForm = {
   endTime: '',
   quantity: 1,
 }
-
-// Khung giờ 30 phút từ 05:00 đến 23:30
-const TIME_OPTIONS = Array.from({ length: 38 }, (_, index) => {
-  const minutes = 5 * 60 + index * 30
-  const hour = String(Math.floor(minutes / 60)).padStart(2, '0')
-  const minute = String(minutes % 60).padStart(2, '0')
-  return `${hour}:${minute}`
-})
 
 function validate(form: SearchForm): string | null {
   const hasTimeFilter = Boolean(form.date || form.startTime || form.endTime)
@@ -76,32 +71,44 @@ function groupByLocation(fields: SportField[]) {
   return [...groups.entries()]
 }
 
-export function FieldSearch() {
+export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'landing' }) {
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM)
   const [options, setOptions] = useState<FieldFilterOptions>({
     sportTypes: [],
     areas: [],
+    ...(getCachedFieldFilters() ?? {}),
   })
-  const [fields, setFields] = useState<SportField[]>([])
+  const [fields, setFields] = useState<SportField[]>(() => getCachedDefaultFields() ?? [])
   const [appliedDate, setAppliedDate] = useState('')
   const appliedTimeFilter = Boolean(appliedDate)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !getCachedDefaultFields())
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [filterError, setFilterError] = useState<string | null>(null)
 
   const groups = useMemo(() => groupByLocation(fields), [fields])
   const minDate = todayInVietnam()
 
   async function runSearch(next: SearchForm) {
-    setLoading(true)
+    const params = toParams(next)
+    // Availability changes frequently; always wait for a fresh server answer for time searches.
+    const cached = next.date ? undefined : getCachedFieldSearch(params)
+    if (cached) {
+      setFields(cached)
+      setAppliedDate(next.date)
+    }
+    setLoading(!cached)
+    setRefreshing(true)
     setError(null)
     try {
-      setFields(await searchFields(toParams(next)))
+      setFields(await searchFields(params))
       setAppliedDate(next.date)
     } catch (err) {
-      setFields([])
+      if (!cached) setFields([])
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách sân.')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }
 
@@ -111,8 +118,14 @@ export function FieldSearch() {
       .then((result) => {
         if (active) setOptions(result)
       })
-      .catch(() => {
-        // Không có gợi ý vẫn tìm kiếm được bằng tay
+      .catch((err: unknown) => {
+        if (active) {
+          setFilterError(
+            err instanceof Error
+              ? `Không tải được gợi ý bộ môn/khu vực: ${err.message}`
+              : 'Không tải được gợi ý bộ môn/khu vực.',
+          )
+        }
       })
     searchFields({})
       .then((result) => {
@@ -151,8 +164,8 @@ export function FieldSearch() {
   }
 
   return (
-    <section className="field-search" id="search">
-      <div className="section-heading">
+    <section className={`field-search${variant === 'landing' ? ' field-search--landing' : ''}`} id="search">
+      <div className="section-heading search-heading">
         <div>
           <p className="eyebrow">TÌM SÂN</p>
           <h2>Tìm sân phù hợp</h2>
@@ -205,37 +218,23 @@ export function FieldSearch() {
 
         <label className="search-field">
           <span>Từ</span>
-          <select
+          <input
+            type="time"
             value={form.startTime}
             onChange={(event) => update('startTime', event.target.value)}
-          >
-            <option value="">--:--</option>
-            {TIME_OPTIONS.map((time) => (
-              <option key={time} value={time}>
-                {time}
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
         <label className="search-field">
           <span>Đến</span>
-          <select
+          <input
+            type="time"
             value={form.endTime}
             onChange={(event) => update('endTime', event.target.value)}
-          >
-            <option value="">--:--</option>
-            {TIME_OPTIONS.filter((time) => !form.startTime || time > form.startTime).map(
-              (time) => (
-                <option key={time} value={time}>
-                  {time}
-                </option>
-              ),
-            )}
-          </select>
+          />
         </label>
 
-        <label className="search-field search-field--narrow">
+        {variant !== 'landing' && <label className="search-field search-field--narrow">
           <span>Số sân</span>
           <input
             type="number"
@@ -244,21 +243,26 @@ export function FieldSearch() {
             value={form.quantity}
             onChange={(event) => update('quantity', Number(event.target.value))}
           />
-        </label>
+        </label>}
 
         <div className="search-actions">
-          <button type="submit" className="search-button" disabled={loading}>
-            {loading ? 'Đang tìm...' : 'Tìm sân'}
+          <button type="submit" className="search-button" disabled={loading || refreshing}>
+            {loading ? 'Đang tìm...' : refreshing ? 'Đang cập nhật...' : 'Tìm sân'}
           </button>
-          <button type="button" className="reset-button" onClick={handleReset}>
+          {variant !== 'landing' && <button type="button" className="reset-button" onClick={handleReset}>
             Xóa lọc
-          </button>
+          </button>}
         </div>
       </form>
 
       {error && (
         <p className="search-error" role="alert">
           {error}
+        </p>
+      )}
+      {!error && filterError && (
+        <p className="search-error" role="status">
+          {filterError} Bạn vẫn có thể nhập khu vực và tìm sân thủ công.
         </p>
       )}
 
@@ -285,6 +289,7 @@ export function FieldSearch() {
                   key={field.id}
                   href={`#/fields/${field.id}${appliedDate ? `?date=${appliedDate}` : ''}`}
                 >
+                  {field.imageUrls?.[0] && <img className="result-image" src={field.imageUrls[0]} alt={`Ảnh ${field.name}`} loading="lazy" />}
                   <span className="result-sport">{field.sportType}</span>
                   <h4>{field.name}</h4>
                   {field.description && <p>{field.description}</p>}

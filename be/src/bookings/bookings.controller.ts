@@ -14,15 +14,18 @@ import {
 import { AuthenticatedUser } from '../auth/jwt.strategy';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { BookingsService } from './bookings.service';
-import { BookingContactDto } from './dto/booking-contact.dto';
 import { BookingHistoryQueryDto } from './dto/booking-history-query.dto';
+import { BookingNoteDto } from './dto/booking-note.dto';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { HoldBookingDto } from './dto/hold-booking.dto';
 
-@UseGuards(JwtAuthGuard)
 @Controller('bookings')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('CUSTOMER')
 export class BookingsController {
   constructor(private readonly bookings: BookingsService) {}
 
@@ -51,7 +54,7 @@ export class BookingsController {
   confirmHold(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() input: BookingContactDto,
+    @Body() input: BookingNoteDto,
   ) {
     return this.bookings.confirmHold(user, id, input);
   }

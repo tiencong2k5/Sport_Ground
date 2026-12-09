@@ -1,13 +1,3 @@
-import { IsDateString, IsUUID } from 'class-validator';
+import { CreateBookingDto } from './create-booking.dto';
 
-/** Giữ chỗ tạm các khung giờ đã chọn trên lưới lịch trống */
-export class HoldBookingDto {
-  @IsUUID()
-  fieldId: string;
-
-  @IsDateString({ strict: true })
-  startAt: string;
-
-  @IsDateString({ strict: true })
-  endAt: string;
-}
+export class HoldBookingDto extends CreateBookingDto {}

@@ -19,13 +19,19 @@ Khung monorepo cho website đặt lịch sân thể thao:
    docker compose up -d postgres
    ```
 
-2. Tạo cấu hình môi trường backend:
+2. Cấu hình môi trường backend:
 
    ```powershell
    Copy-Item be\.env.example be\.env
    ```
 
    Đổi `JWT_SECRET` thành một giá trị ngẫu nhiên dài tối thiểu 32 ký tự trước khi dùng.
+
+   Với Neon, backend đọc `.env.local` ở thư mục gốc (được Neon CLI tạo và Git bỏ qua):
+   `DATABASE_URL` là URL pooled cho ứng dụng, `DATABASE_URL_UNPOOLED` là URL direct
+   cho Prisma migrations. Không đưa connection string vào mã nguồn hoặc commit file môi trường.
+   Dùng cùng project/branch Neon đã cấu hình cho cả nhóm; cấp connection string qua kênh
+   quản lý secret của nhóm, không qua Git.
 
 3. Cài backend, sinh Prisma Client và tạo database:
 
@@ -47,10 +53,11 @@ Khung monorepo cho website đặt lịch sân thể thao:
    npm install
    npm run dev
    ```
+   Mật khẩu mặc  định : DemoPass123
 
    Vite chuyển tiếp `/api` đến backend. Mở `http://localhost:5173`.
 
-## API
+## API khởi tạo
 
 | Method | Endpoint | Mô tả | Xác thực |
 | --- | --- | --- | --- |
@@ -58,46 +65,48 @@ Khung monorepo cho website đặt lịch sân thể thao:
 | `POST` | `/api/v1/auth/register` | Tạo tài khoản và nhận JWT | Không |
 | `POST` | `/api/v1/auth/login` | Đăng nhập và nhận JWT | Không |
 | `GET` | `/api/v1/fields` | Danh sách sân đang hoạt động | Không |
-| `GET` | `/api/v1/fields/search` | Tìm sân: `sportType`, `area`, `date`, `startTime`, `endTime`, `quantity` | Không |
-| `GET` | `/api/v1/fields/filters` | Danh sách môn thể thao và khu vực để gợi ý bộ lọc | Không |
-| `GET` | `/api/v1/fields/:id` | Chi tiết sân (ảnh, giá, điểm đánh giá) | Không |
-| `GET` | `/api/v1/fields/:id/availability` | Lịch trống dạng lưới ngày × khung giờ (`from`, `days`) | Không |
-| `GET` | `/api/v1/fields/:id/reviews` | Đánh giá của sân (`page`, `limit`) | Không |
-| `GET` | `/api/v1/bookings` | Lịch sử đặt sân (`scope`, `status`, `page`, `limit`) | Có |
-| `POST` | `/api/v1/bookings` | Đặt sân trực tiếp kèm thông tin liên hệ | Có |
-| `POST` | `/api/v1/bookings/holds` | Giữ chỗ tạm 5 phút cho các khung đã chọn | Có |
-| `POST` | `/api/v1/bookings/holds/:id/confirm` | Gửi form đặt sân cho chỗ đang giữ | Có |
-| `DELETE` | `/api/v1/bookings/holds/:id` | Bỏ giữ chỗ | Có |
-| `PATCH` | `/api/v1/bookings/:id/cancel` | Hủy đặt theo quy định | Có |
-| `POST` | `/api/v1/reviews` | Đánh giá sân sau khi chơi | Có |
-| `POST` | `/api/v1/auth/refresh` | Cấp lại phiên đăng nhập | Không |
-| `GET` | `/api/v1/auth/me` | Thông tin phiên hiện tại | Có |
-| `GET` | `/api/v1/admin/users` | Danh sách tài khoản | ADMIN |
+| `GET` | `/api/v1/fields/search` | Tìm sân theo môn, khu vực và giờ trống | Không |
+| `GET` | `/api/v1/fields/filters` | Tùy chọn bộ môn và khu vực | Không |
+| `GET` | `/api/v1/fields/:id` | Chi tiết sân | Không |
+| `GET` | `/api/v1/fields/:id/availability` | Lịch trống theo giờ mở cửa và giá đã cấu hình | Không |
+| `GET` | `/api/v1/fields/:id/reviews` | Danh sách đánh giá hiển thị | Không |
+| `GET` | `/api/v1/bookings` | Lịch sử đặt sân có lọc và phân trang | CUSTOMER |
+| `POST` | `/api/v1/bookings` | Tạo đơn đặt, kiểm tra trùng khung giờ | CUSTOMER |
+| `POST` | `/api/v1/bookings/holds` | Giữ khung giờ trong 5 phút | CUSTOMER |
+| `POST` | `/api/v1/bookings/holds/:id/confirm` | Chuyển lượt giữ chỗ thành đơn chờ xác nhận | CUSTOMER |
+| `DELETE` | `/api/v1/bookings/holds/:id` | Bỏ lượt giữ chỗ | CUSTOMER |
+| `PATCH` | `/api/v1/bookings/:id/cancel` | Hủy đơn trong thời hạn cho phép | CUSTOMER |
+| `POST` | `/api/v1/reviews` | Đánh giá đơn đã hoàn thành | CUSTOMER |
+| `PATCH` | `/api/v1/owner/bookings/:id/complete` | Đánh dấu đơn đã xác nhận là hoàn thành sau giờ chơi | OWNER |
+| `POST` | `/api/v1/auth/refresh` | Cấp access/refresh token mới | Không |
+| `GET` | `/api/v1/auth/me` | Thông tin tài khoản trong phiên hiện tại | Có |
+| `GET` | `/api/v1/admin/dashboard` | Số liệu tổng quan toàn hệ thống | ADMIN |
+| `GET` | `/api/v1/admin/owners` | Danh sách chủ sân và số cụm sân | ADMIN |
+| `GET` | `/api/v1/admin/users?search=` | Tìm khách hàng theo tên, email, số điện thoại | ADMIN |
+| `GET` | `/api/v1/admin/users/:userId` | Thông tin và hoạt động gần đây của tài khoản | ADMIN |
 | `PATCH` | `/api/v1/admin/users/:userId/status` | Khóa/mở khóa tài khoản | ADMIN |
+| `PATCH` | `/api/v1/admin/owners/:ownerId/fields/restore` | Khôi phục các sân đã tạm ngừng do khóa tài khoản | ADMIN |
 | `GET` | `/api/v1/admin/owner-applications` | Danh sách hồ sơ chủ sân | ADMIN |
 | `PATCH` | `/api/v1/admin/owner-applications/:applicationId` | Duyệt/từ chối hồ sơ | ADMIN |
 | `GET` | `/api/v1/admin/complaints` | Danh sách khiếu nại | ADMIN |
-| `PATCH` | `/api/v1/admin/complaints/:complaintId` | Cập nhật khiếu nại | ADMIN |
+| `GET` | `/api/v1/admin/complaints/:complaintId` | Chi tiết, Booking, bằng chứng, tin nhắn và lịch sử | ADMIN |
+| `PATCH` | `/api/v1/admin/complaints/:complaintId` | Phân công, cập nhật trạng thái và kết luận | ADMIN |
+| `POST` | `/api/v1/admin/complaints/:complaintId/messages` | Trao đổi hoặc yêu cầu một bên bổ sung thông tin | ADMIN |
+| `GET` | `/api/v1/complaints` | Danh sách khiếu nại của khách/chủ sân liên quan | CUSTOMER, OWNER |
+| `POST` | `/api/v1/complaints` | Khách gửi khiếu nại gắn với đơn đặt | CUSTOMER |
+| `POST` | `/api/v1/complaints/:complaintId/messages` | Phản hồi và đính kèm bằng chứng qua URL | CUSTOMER, OWNER |
+| `GET` / `POST` | `/api/v1/owner/account-appeals` | Xem/gửi kháng nghị khi tài khoản chủ sân bị khóa | Chủ sân bị khóa |
 
 Gửi token trong header `Authorization: Bearer <accessToken>`. API được chia theo feature module; thêm module nghiệp vụ mới trong `be/src` và feature tương ứng trong `fe/src/features`.
 
-## Quy định đặt sân (mục 1)
-
-- Sân mở cửa 05:00–23:00, mỗi khung 60 phút (giờ Việt Nam). Mỗi đơn gồm 1–4 khung liên tiếp trong cùng một ngày.
-- Chống đặt trùng 2 lớp: kiểm tra trong transaction `Serializable` và exclusion constraint `Booking_no_overlap` (extension `btree_gist`) ở PostgreSQL.
-- Giữ chỗ: chọn khung giờ sẽ giữ chỗ 5 phút (bảng `BookingHold`); gửi form trong thời gian đó sẽ tạo đơn `PENDING` chờ chủ sân xác nhận. Chỗ giữ hết hạn được bỏ qua khi kiểm tra trùng.
-- Hủy đặt: đơn `PENDING` hủy được trước giờ chơi; đơn `CONFIRMED` phải hủy trước ít nhất 2 giờ.
-- Đánh giá: mỗi đơn `CONFIRMED` hoặc `COMPLETED` đã chơi xong được đánh giá 1 lần (1–5 sao).
-
-Dữ liệu mẫu để thử: `npm run db:seed:fields` (trong `be/`). Unit test logic khung giờ / quy định: `npm test`.
-
 ## Đăng nhập theo vai trò
 
-- Khách hàng: mở `http://localhost:5173/login?role=CUSTOMER`; có thể tạo tài khoản khách ngay tại trang này.
-- Chủ sân: mở `http://localhost:5173/owner`; hồ sơ mới cần Admin duyệt trước khi quản lý sân.
-- Quản trị viên: mở `http://localhost:5173/admin`. Không có đăng ký Admin công khai.
-- Sau khi đăng nhập, API kiểm tra trạng thái tài khoản và nạp role hiện hành từ database ở mỗi request. Tài khoản không ở trạng thái `ACTIVE` sẽ bị từ chối.
-- Backend phát hành access token 1 giờ và refresh token 7 ngày (có thể cấu hình qua `JWT_EXPIRES_IN` và `JWT_REFRESH_EXPIRES_IN`). Refresh token hiện được quản lý stateless: đăng xuất xóa token phía trình duyệt; token đã bị xóa vẫn có thể dùng đến hạn nếu bị đánh cắp. Không lưu refresh token phía server.
+- Dùng chung một trang `http://localhost:5173/login`; sau khi đăng nhập, hệ thống chuyển tự động theo role trong tài khoản (`ADMIN`, `OWNER`, `CUSTOMER`).
+- Khách hàng có thể đăng ký ngay trên trang đăng nhập. Đăng ký chủ sân từ liên kết ở đó; hồ sơ mới cần Admin duyệt trước khi quản lý sân.
+- Các đường dẫn `/admin`, `/owner` và `/customer` vẫn hoạt động trực tiếp; nếu tài khoản đã đăng nhập nhưng vào nhầm khu vực, hệ thống chuyển về trang đúng role.
+- Không có đăng ký Admin công khai.
+- API kiểm tra trạng thái tài khoản và nạp role hiện hành từ database ở mỗi request. Chủ sân `LOCKED` vẫn đăng nhập được để xem lý do và gửi kháng nghị; mọi API quản lý sân/đơn vẫn bị từ chối. Refresh/access token cũ bị vô hiệu hóa khi khóa hoặc mở khóa nhờ `tokenVersion`.
+- Backend phát hành access token 1 giờ và refresh token 7 ngày (có thể cấu hình qua `JWT_EXPIRES_IN` và `JWT_REFRESH_EXPIRES_IN`). Refresh token không được lưu riêng trên server; đăng xuất xóa token phía trình duyệt.
 - Cấp ADMIN cho một email đã đăng ký bằng một tài khoản quản trị database đáng tin cậy; ví dụ câu lệnh dưới đây chỉ chạy thủ công với email bạn kiểm soát:
 
   ```sql
@@ -109,21 +118,32 @@ Dữ liệu mẫu để thử: `npm run db:seed:fields` (trong `be/`). Unit test
   ON CONFLICT ("userId", "roleId") DO NOTHING;
   ```
 
-- Trang Admin hỗ trợ duyệt/từ chối hồ sơ chủ sân, khóa/mở khóa tài khoản và cập nhật trạng thái khiếu nại. Các API đều được giới hạn bằng JWT + role `ADMIN`.
+- Trang chủ giữ bố cục nền tảng ban đầu. Luồng tìm sân, đặt sân và lịch sử của khách nằm trong khu vực khách sau đăng nhập.
+- Trang Admin có dashboard tổng quan, quản lý chủ sân/khách hàng, xem hoạt động tài khoản, duyệt hoặc từ chối hồ sơ (bắt buộc nêu lý do), khóa/mở khóa và xử lý khiếu nại. Các API đều được giới hạn bằng JWT + role `ADMIN`; khóa tài khoản không xóa dữ liệu lịch sử.
+- Khi Admin khóa chủ sân, lý do/thời điểm và người thực hiện được lưu trong hồ sơ cùng `UserStatusHistory`; hệ thống tăng `tokenVersion`, tạo thông báo và đặt các sân đang hoạt động thành `isActive=false` với cờ `ownerSuspended=true`. Các Booking đã xác nhận và BookingSlot không bị xóa/hủy; Admin xem danh sách lịch sắp tới trong chi tiết chủ sân. Sau khi mở khóa, Admin chủ động khôi phục sân từ chi tiết tài khoản.
+- Khiếu nại theo luồng `OPEN → IN_PROGRESS → WAITING_RESPONSE → IN_PROGRESS → RESOLVED → CLOSED`. Trạng thái và thao tác được ghi ở `ComplaintHistory`; trao đổi/bằng chứng dạng URL ở `ComplaintMessage`. Admin lọc theo trạng thái, ngày, loại và người phụ trách, xem Booking/khách/chủ sân, phân công, yêu cầu phản hồi và ghi kết luận. Chưa có Payment/Refund nên không có hoàn tiền tự động.
+- Doanh thu trên dashboard Admin là tổng `totalPrice` của các đơn `CONFIRMED` và `COMPLETED`; đơn chờ duyệt, từ chối hoặc hủy không được tính.
+- Khách hàng tìm sân trong khu vực khách, mở chi tiết để xem lịch trống theo giờ hoạt động thực tế, chọn tối đa 4 khung liên tiếp, giữ chỗ 5 phút, gửi đơn và xem/hủy lịch sử.
+- Giá và khả năng đặt được kiểm tra lại trong backend. Tạo đơn và giữ chỗ chạy trong transaction `Serializable`; lịch bị chiếm giữa lúc tải lưới và gửi yêu cầu trả `409 Conflict`. Giữ chỗ dùng bảng `BookingHold` sẵn có; không thay schema Prisma Neon.
+- Đơn `PENDING` hủy được trước giờ chơi; đơn `CONFIRMED` hủy được khi còn ít nhất 2 giờ. Chủ sân đánh dấu hoàn thành sau giờ chơi; chỉ đơn đã hoàn thành mới được đánh giá. Dữ liệu đánh giá gắn với `complexId` theo schema hiện tại.
+- Cách thử chống đặt trùng: đăng nhập hai tài khoản khách trong hai phiên trình duyệt, mở cùng sân/khung giờ và giữ chỗ gần như đồng thời. Chỉ một yêu cầu nhận giữ chỗ; yêu cầu còn lại nhận `409`. Khi xác nhận đặt thành công, thử gửi giữ chỗ cho khung giờ đó lần nữa và xác nhận phản hồi `409`.
+- Chạy kiểm thử biên về chính sách đặt/hủy và tính giá bằng `cd be; npm run test:booking` (bao gồm qua nửa đêm, giá cuối tuần/giờ vàng, giới hạn khung và mốc hủy đúng 2 giờ).
+- Email đặt sân, xác nhận/từ chối và hủy đơn được gọi sau khi transaction database commit. Để bật gửi thật, cấu hình `RESEND_API_KEY` và `EMAIL_FROM` trong môi trường backend; nếu chưa cấu hình, thao tác đặt sân vẫn hoạt động và backend ghi cảnh báo rõ ràng.
 
 ## Cấu trúc frontend
 
 ```text
 fe/src/
   features/
-    auth/       # API, phiên đăng nhập, form đăng nhập nhanh
-    bookings/   # form đặt sân, giữ chỗ, lịch sử và hủy đơn
-    fields/     # tìm kiếm, chi tiết sân, lưới lịch trống
-    reviews/    # đánh giá sân
-  lib/          # API client, router hash, định dạng dùng chung
+    auth/       # API và lưu token phiên
+    bookings/   # Tạm giữ chỗ, lịch sử, hủy đặt
+    fields/     # Tìm sân, chi tiết và lưới lịch trống
+    reviews/    # Gửi và xem đánh giá
+    schedule/   # Lưới lịch dùng chung cho khách và chủ sân
+  lib/          # API client dùng chung
 ```
 
-Prisma quản lý 17 bảng theo `be/prisma/schema.prisma`, bao gồm tài khoản/roles,
+Prisma quản lý 20 bảng theo `be/prisma/schema.prisma`, bao gồm tài khoản/roles,
 cụm sân, sân con, giờ hoạt động, giá, booking, giữ chỗ, đánh giá và thông báo.
 Các thành viên mới dùng `npm run db:deploy` để áp dụng migrations. Với một database
 đã có đúng schema baseline nhưng chưa có bảng `_prisma_migrations`, chỉ đánh dấu
@@ -136,10 +156,9 @@ npx prisma migrate resolve --applied 20261208000000_neon_baseline
 Tạo migration trong môi trường phát triển bằng
 `npm run db:migrate -- --name <ten_migration>`; không chạy `migrate dev` trực tiếp
 trên branch production dùng chung. Prisma 7 dùng PostgreSQL driver adapter (`pg`).
-
+Migration `20261208010000_account_lock_complaint_workflow` bổ sung lịch sử trạng thái tài khoản,
+metadata khóa, phiên bản token, loại khiếu nại và cờ tạm ngừng sân; có thể áp dụng bằng
+`npm run db:deploy` từ thư mục `be`. Bản SQL tương ứng nằm tại
+`database/migrations/006_account_lock_complaint_workflow.sql` nếu nhóm đang áp dụng migration thủ công.
 
 > Cấu hình trong `.env.example` và Docker Compose chỉ dành cho phát triển cục bộ. Khi triển khai, dùng secret riêng, HTTPS và cân nhắc chuyển JWT sang cookie `HttpOnly`, `Secure`, `SameSite`.
-
-## Nâng cấp database local từ schema chủ sân cũ
-
-Nhánh Admin thay thế schema cũ bằng baseline mới. Với database local còn các bảng `OwnerProfile` và `Venue`, chạy `node scripts/migrate-legacy-local.cjs` trong `be/` trước khi chạy `db:deploy`. Script tạo một database local mới, chuyển tài khoản, sân, giờ hoạt động, bảng giá, đơn đặt và đánh giá; giữ nguyên database cũ và sao lưu `.env` trước khi đổi kết nối. Không dùng `migrate reset` trên dữ liệu đang cần giữ.

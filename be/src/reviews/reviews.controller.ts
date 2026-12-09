@@ -11,6 +11,8 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthenticatedUser } from '../auth/jwt.strategy';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ReviewListQueryDto } from './dto/review-list-query.dto';
 import { ReviewsService } from './reviews.service';
@@ -19,7 +21,8 @@ import { ReviewsService } from './reviews.service';
 export class ReviewsController {
   constructor(private readonly reviews: ReviewsService) {}
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('CUSTOMER')
   @Post('reviews')
   create(
     @CurrentUser() user: AuthenticatedUser,

@@ -1,6 +1,12 @@
-import { IsIn } from 'class-validator';
+import { IsIn, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 export class UpdateUserStatusDto {
-  @IsIn(['ACTIVE', 'BLOCKED'])
-  status: 'ACTIVE' | 'BLOCKED';
+  @IsIn(['ACTIVE', 'LOCKED'])
+  status: 'ACTIVE' | 'LOCKED';
+
+  @ValidateIf((input: UpdateUserStatusDto) => input.status === 'LOCKED')
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason?: string;
 }

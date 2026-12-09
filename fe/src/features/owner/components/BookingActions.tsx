@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { confirmBooking, rejectBooking, type OwnerBooking } from '../owner.api'
+import { completeBooking, confirmBooking, rejectBooking, type OwnerBooking } from '../owner.api'
 import { errorMessage } from '../owner.format'
 
-/** Nút Xác nhận / Từ chối (kèm lý do) cho một đơn đang chờ duyệt. */
+/** Xử lý đơn chờ duyệt hoặc hoàn thành lượt chơi đã kết thúc. */
 export function BookingActions({
   booking,
   onDone,
@@ -16,6 +16,22 @@ export function BookingActions({
   const [error, setError] = useState('')
   const [now] = useState(() => Date.now())
 
+  if (booking.status === 'CONFIRMED') {
+    const ended = new Date(booking.endAt).getTime() <= now
+    if (!ended) return null
+    return (
+      <div className="owner-row-actions">
+        <button
+          className="owner-button owner-button--small owner-button--primary"
+          disabled={busy}
+          onClick={() => run(() => completeBooking(booking.id), 'Đã đánh dấu hoàn thành.')}
+        >
+          Hoàn thành
+        </button>
+        {error && <span className="owner-inline-error">{error}</span>}
+      </div>
+    )
+  }
   if (booking.status !== 'PENDING') return null
   // Đơn đã qua giờ chơi thì không xác nhận được nữa, chỉ còn từ chối để dọn danh sách.
   const expired = new Date(booking.endAt).getTime() <= now

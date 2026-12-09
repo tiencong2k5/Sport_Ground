@@ -68,10 +68,10 @@ export const BOOKING_STATUS_LABEL: Record<OwnerBookingStatus, string> = {
 
 export const SLOT_STATUS_LABEL: Record<SlotStatus, string> = {
   available: 'Trống',
-  held: 'Đang giữ chỗ',
   pending: 'Chờ duyệt',
   booked: 'Đã đặt',
   blocked: 'Bảo trì',
+  held: 'Đang giữ chỗ',
   past: 'Đã qua',
 }
 

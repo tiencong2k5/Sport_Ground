@@ -1,11 +1,21 @@
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 
 export class ReviewOwnerApplicationDto {
   @IsIn(['APPROVED', 'REJECTED'])
   status: 'APPROVED' | 'REJECTED';
 
-  @IsOptional()
+  @ValidateIf(
+    (input: ReviewOwnerApplicationDto) =>
+      input.status === 'REJECTED' || input.reason !== undefined,
+  )
   @IsString()
+  @MinLength(3)
   @MaxLength(500)
   reason?: string;
 }

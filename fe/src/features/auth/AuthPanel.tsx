@@ -9,6 +9,8 @@ interface AuthPanelProps {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_PATTERN = /^(0|\+84)(3|5|7|8|9)\d{8}$/
+const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/
 
 /** Form đăng nhập / đăng ký nhanh dùng khi khách cần đăng nhập để đặt sân */
 export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPanelProps) {
@@ -22,9 +24,19 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
 
   function validate() {
     if (mode === 'register' && name.trim().length < 2) return 'Họ tên tối thiểu 2 ký tự.'
-    if (mode === 'register' && !/^(0|\+84)\d{9,10}$/.test(phone.trim())) return 'Số điện thoại không hợp lệ.'
-    if (mode === 'register' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(password)) return 'Mật khẩu cần chữ thường, chữ hoa và chữ số.'
     if (!EMAIL_PATTERN.test(email.trim())) return 'Email không hợp lệ.'
+    if (
+      mode === 'register' &&
+      !PHONE_PATTERN.test(phone.replace(/[\s.-]/g, ''))
+    ) {
+      return 'Số điện thoại Việt Nam không hợp lệ.'
+    }
+    if (
+      password.length > 72 ||
+      (mode === 'register' && !PASSWORD_PATTERN.test(password))
+    ) {
+      return 'Mật khẩu cần có ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số.'
+    }
     if (password.length < 8) return 'Mật khẩu tối thiểu 8 ký tự.'
     return null
   }
@@ -42,7 +54,12 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
       if (mode === 'login') {
         await login({ email: email.trim(), password })
       } else {
-        await register({ email: email.trim(), name: name.trim(), phone: phone.trim(), password })
+        await register({
+          email: email.trim(),
+          name: name.trim(),
+          phone: phone.replace(/[\s.-]/g, ''),
+          password,
+        })
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể đăng nhập.')
@@ -74,10 +91,22 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
       </div>
 
       {mode === 'register' && (
-        <label className="search-field">
-          <span>Họ tên</span>
-          <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" />
-        </label>
+        <>
+          <label className="search-field">
+            <span>Họ tên</span>
+            <input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" />
+          </label>
+          <label className="search-field">
+            <span>Số điện thoại</span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              autoComplete="tel"
+              placeholder="0912345678"
+            />
+          </label>
+        </>
       )}
       <label className="search-field">
         <span>Email</span>
@@ -88,12 +117,6 @@ export function AuthPanel({ title = 'Đăng nhập để đặt sân' }: AuthPan
           autoComplete="email"
         />
       </label>
-      {mode === 'register' && (
-        <label className="search-field">
-          <span>Số điện thoại</span>
-          <input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" />
-        </label>
-      )}
       <label className="search-field">
         <span>Mật khẩu</span>
         <input

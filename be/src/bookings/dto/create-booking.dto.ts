@@ -1,14 +1,13 @@
 import { IsDateString, IsUUID } from 'class-validator';
-import { BookingContactDto } from './booking-contact.dto';
+import { BookingNoteDto } from './booking-note.dto';
 
-/** Đặt sân trực tiếp (không qua bước giữ chỗ) */
-export class CreateBookingDto extends BookingContactDto {
+export class CreateBookingDto extends BookingNoteDto {
   @IsUUID()
   fieldId: string;
 
-  @IsDateString({ strict: true })
+  @IsDateString()
   startAt: string;
 
-  @IsDateString({ strict: true })
+  @IsDateString()
   endAt: string;
 }

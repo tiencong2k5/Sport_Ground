@@ -5,6 +5,7 @@ import { useCurrentUser } from '../auth/auth.api'
 import { ReviewForm } from '../reviews/ReviewForm'
 import {
   cancelBooking,
+  getCachedMyBookings,
   getMyBookings,
   type BookingHistory,
   type BookingHistoryItem,
@@ -22,9 +23,9 @@ const STATUS_LABEL: Record<BookingHistoryItem['status'], string> = {
   HOLD: 'Đang giữ chỗ',
   PENDING: 'Chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
-  COMPLETED: 'Hoàn tất',
-  REJECTED: 'Đã từ chối',
+  COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
+  REJECTED: 'Bị từ chối',
 }
 
 const PAGE_SIZE = 10
@@ -34,7 +35,7 @@ export function BookingHistoryPage() {
   const [scope, setScope] = useState<NonNullable<BookingHistoryQuery['scope']>>('upcoming')
   const [status, setStatus] = useState<BookingHistoryQuery['status'] | ''>('')
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<BookingHistory | null>(null)
+  const [data, setData] = useState<BookingHistory | null>(() => getCachedMyBookings({ scope: 'upcoming', page: 1, limit: PAGE_SIZE }) ?? null)
   const [error, setError] = useState<string | null>(null)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [cancelReason, setCancelReason] = useState('')
@@ -46,7 +47,10 @@ export function BookingHistoryPage() {
   useEffect(() => {
     if (!user) return
     let active = true
-    getMyBookings({ scope, status: status || undefined, page, limit: PAGE_SIZE })
+    const query = { scope, status: status || undefined, page, limit: PAGE_SIZE }
+    const cached = getCachedMyBookings(query)
+    if (cached) setData(cached)
+    getMyBookings(query)
       .then((result) => {
         if (!active) return
         setData(result)
@@ -87,6 +91,7 @@ export function BookingHistoryPage() {
   return (
     <section className="booking-history">
       <h1 className="history-title">Lịch sử đặt sân</h1>
+      <p className="history-meta">Bạn có thể đánh giá sau khi lượt chơi hoàn thành. <button type="button" className="history-inline-link" onClick={() => { setScope('past'); setStatus('COMPLETED'); setPage(1) }}>Xem lịch đã hoàn thành</button></p>
 
       <div className="history-filters">
         <div className="auth-tabs" role="tablist">
@@ -117,8 +122,9 @@ export function BookingHistoryPage() {
             <option value="">Tất cả</option>
             <option value="PENDING">Chờ xác nhận</option>
             <option value="CONFIRMED">Đã xác nhận</option>
-            <option value="REJECTED">Đã từ chối</option>
+            <option value="COMPLETED">Hoàn thành</option>
             <option value="CANCELLED">Đã hủy</option>
+            <option value="REJECTED">Bị từ chối</option>
           </select>
         </label>
       </div>

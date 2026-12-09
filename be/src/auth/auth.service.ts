@@ -16,6 +16,7 @@ import { RegisterDto } from './dto/register.dto';
 interface RefreshPayload {
   sub: string;
   tokenUse: 'refresh';
+  tokenVersion?: number;
 }
 
 @Injectable()
@@ -62,11 +63,14 @@ export class AuthService {
   async login(input: LoginDto) {
     this.validatePasswordLength(input.password);
     const user = await this.users.findByEmail(input.email.trim().toLowerCase());
-    if (
-      !user ||
-      user.status !== 'ACTIVE' ||
-      !(await bcrypt.compare(input.password, user.passwordHash))
-    ) {
+    const passwordMatches = user
+      ? await bcrypt.compare(input.password, user.passwordHash)
+      : false;
+    const isLockedOwner =
+      user !== null &&
+      ['LOCKED', 'BLOCKED'].includes(user.status) &&
+      user.roles.some(({ role }) => role.name === 'OWNER');
+    if (!user || !passwordMatches || (user.status !== 'ACTIVE' && !isLockedOwner)) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -86,7 +90,15 @@ export class AuthService {
     }
 
     const user = await this.users.findByIdWithRoles(payload.sub);
-    if (!user || user.status !== 'ACTIVE') {
+    const isLockedOwner =
+      user !== null &&
+      ['LOCKED', 'BLOCKED'].includes(user.status) &&
+      user.roles.some(({ role }) => role.name === 'OWNER');
+    if (
+      !user ||
+      (payload.tokenVersion ?? 0) !== user.tokenVersion ||
+      (user.status !== 'ACTIVE' && !isLockedOwner)
+    ) {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
@@ -99,13 +111,18 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       roles,
+      tokenVersion: user.tokenVersion,
     };
     const accessToken = await this.jwt.signAsync({
       ...tokenPayload,
       tokenUse: 'access',
     });
     const refreshToken = await this.jwt.signAsync(
-      { sub: user.id, tokenUse: 'refresh' },
+      {
+        sub: user.id,
+        tokenUse: 'refresh',
+        tokenVersion: user.tokenVersion,
+      },
       {
         expiresIn: this.config.get<string>(
           'JWT_REFRESH_EXPIRES_IN',
@@ -122,7 +139,11 @@ export class AuthService {
         id: user.id,
         email: user.email,
         name: user.name,
+        phone: user.phone,
         roles,
+        status: user.status,
+        lockedAt: user.lockedAt,
+        lockedReason: user.lockedReason,
       },
     };
   }

@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
@@ -13,6 +13,7 @@ export class CreateReviewDto {
   @IsUUID()
   bookingId: string;
 
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(5)
@@ -20,7 +21,7 @@ export class CreateReviewDto {
 
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
+    typeof value === 'string' ? value.trim() || undefined : value,
   )
   @IsString()
   @MaxLength(1000)

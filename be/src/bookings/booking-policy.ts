@@ -1,41 +1,34 @@
 import { BookingStatus } from '../generated/prisma/client';
 
-/** Đơn đã xác nhận chỉ được hủy trước giờ chơi tối thiểu số giờ này */
-export const CANCEL_DEADLINE_HOURS = 2;
+export const MAX_BOOKING_SLOTS = 4;
+export const CONFIRMED_CANCELLATION_NOTICE_MS = 2 * 60 * 60 * 1000;
 
-export interface CancelCheck {
-  allowed: boolean;
-  reason?: string;
+export function isValidBookingSlotCount(slotCount: number): boolean {
+  return Number.isInteger(slotCount) && slotCount >= 1 && slotCount <= MAX_BOOKING_SLOTS;
 }
 
-/**
- * Quy định hủy đặt sân:
- * - Đơn chờ xác nhận (PENDING): hủy được bất cứ lúc nào trước giờ bắt đầu.
- * - Đơn đã xác nhận (CONFIRMED): hủy trước giờ bắt đầu ít nhất CANCEL_DEADLINE_HOURS giờ.
- * - Các trạng thái khác không hủy được.
- */
-export function checkCancellable(
-  booking: { status: BookingStatus; startAt: Date },
-  now = new Date(),
-): CancelCheck {
-  if (
-    booking.status !== BookingStatus.PENDING &&
-    booking.status !== BookingStatus.CONFIRMED
-  ) {
-    return { allowed: false, reason: 'This booking cannot be cancelled' };
-  }
-  if (booking.startAt <= now) {
-    return { allowed: false, reason: 'The booking has already started' };
-  }
-  const hoursLeft = (booking.startAt.getTime() - now.getTime()) / 3_600_000;
-  if (
-    booking.status === BookingStatus.CONFIRMED &&
-    hoursLeft < CANCEL_DEADLINE_HOURS
-  ) {
-    return {
-      allowed: false,
-      reason: `Confirmed bookings must be cancelled at least ${CANCEL_DEADLINE_HOURS} hours in advance`,
-    };
-  }
-  return { allowed: true };
+export function canCancelBooking(
+  status: BookingStatus,
+  startAt: Date,
+  now: Date,
+): boolean {
+  const minutesUntilStart = startAt.getTime() - now.getTime();
+  if (status === BookingStatus.PENDING) return minutesUntilStart > 0;
+  return (
+    status === BookingStatus.CONFIRMED &&
+    minutesUntilStart >= CONFIRMED_CANCELLATION_NOTICE_MS
+  );
+}
+
+export function canReviewBooking(
+  status: BookingStatus,
+  endAt: Date,
+  now: Date,
+): boolean {
+  // A confirmed reservation is reviewable once its booked time has ended,
+  // even when the owner has not yet used the separate completion action.
+  return (
+    (status === BookingStatus.COMPLETED || status === BookingStatus.CONFIRMED) &&
+    endAt <= now
+  );
 }

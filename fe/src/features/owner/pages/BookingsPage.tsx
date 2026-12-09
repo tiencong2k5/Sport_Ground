@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BookingActions } from '../components/BookingActions'
 import { BookingStatusBadge, Card, Empty, FormField, Loading, Notice, PageHeader } from '../components/ui'
-import { getOwnerBookings, getVenues, type OwnerBookingStatus } from '../owner.api'
+import { getOwnerBookings, getVenue, getVenues, type OwnerBookingStatus } from '../owner.api'
 import { BOOKING_STATUS_LABEL, formatDateTime, formatMoney, formatRange } from '../owner.format'
 import { useAsync } from '../useAsync'
 
@@ -18,14 +18,18 @@ const PAGE_SIZE = 20
 export function BookingsPage() {
   const [status, setStatus] = useState<OwnerBookingStatus | 'ALL'>('PENDING')
   const [venueId, setVenueId] = useState('')
+  const [fieldId, setFieldId] = useState('')
+  const [detailId, setDetailId] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
   const [message, setMessage] = useState('')
 
   const venues = useAsync('venues', getVenues)
-  const query = { status: status === 'ALL' ? undefined : status, venueId: venueId || undefined, from: from || undefined, to: to || undefined, page, pageSize: PAGE_SIZE }
+  const venue = useAsync(venueId ? `venue:${venueId}` : null, () => getVenue(venueId))
+  const query = { status: status === 'ALL' ? undefined : status, venueId: venueId || undefined, fieldId: fieldId || undefined, from: from || undefined, to: to || undefined, page, pageSize: PAGE_SIZE }
   const bookings = useAsync(JSON.stringify(query), () => getOwnerBookings(query))
+  const detailBooking = bookings.data?.items.find((booking) => booking.id === detailId)
   const totalPages = bookings.data ? Math.max(1, Math.ceil(bookings.data.total / PAGE_SIZE)) : 1
 
   const resetPage = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -55,13 +59,19 @@ export function BookingsPage() {
 
       <div className="owner-inline-form owner-filters">
         <FormField label="Cụm sân">
-          <select value={venueId} onChange={(event) => resetPage(setVenueId)(event.target.value)}>
+          <select value={venueId} onChange={(event) => { resetPage(setVenueId)(event.target.value); setFieldId('') }}>
             <option value="">Tất cả cụm sân</option>
             {venues.data?.map((venue) => (
               <option key={venue.id} value={venue.id}>
                 {venue.name}
               </option>
             ))}
+          </select>
+        </FormField>
+        <FormField label="Sân con">
+          <select value={fieldId} onChange={(event) => resetPage(setFieldId)(event.target.value)} disabled={!venueId}>
+            <option value="">Tất cả sân con</option>
+            {venue.data?.fields.map((field) => <option key={field.id} value={field.id}>{field.name}</option>)}
           </select>
         </FormField>
         <FormField label="Từ ngày">
@@ -106,6 +116,9 @@ export function BookingsPage() {
                     <td>
                       {booking.user.name}
                       <span className="owner-muted owner-block">{booking.user.email}</span>
+                      {booking.user.phone && (
+                        <span className="owner-muted owner-block">{booking.user.phone}</span>
+                      )}
                     </td>
                     <td>{formatMoney(booking.totalPrice)}</td>
                     <td>
@@ -113,6 +126,7 @@ export function BookingsPage() {
                       {booking.rejectReason && <span className="owner-muted owner-block">{booking.rejectReason}</span>}
                     </td>
                     <td>
+                      <button className="owner-link-button" onClick={() => setDetailId(detailId === booking.id ? '' : booking.id)}>{detailId === booking.id ? 'Ẩn chi tiết' : 'Chi tiết'}</button>
                       <BookingActions
                         booking={booking}
                         onDone={(text) => {
@@ -127,6 +141,7 @@ export function BookingsPage() {
             </table>
           </div>
         )}
+        {detailBooking && <section className="owner-booking-detail"><h3>Chi tiết đơn đặt</h3><p>Mã đơn: {detailBooking.id}</p><p>Khách: {detailBooking.user.name} · {detailBooking.user.email}{detailBooking.user.phone ? ` · ${detailBooking.user.phone}` : ''}</p><p>Cụm sân: {detailBooking.field.venue?.name} · Sân: {detailBooking.field.name} ({detailBooking.field.sportType})</p><p>Thời gian: {formatRange(detailBooking.startAt, detailBooking.endAt)}</p><p>Giá: {formatMoney(detailBooking.totalPrice)} · <BookingStatusBadge status={detailBooking.status} /></p><p>Ghi chú từ chối/hủy: {detailBooking.rejectReason ?? detailBooking.cancellationReason ?? 'Không có'}</p></section>}
         {bookings.data && bookings.data.total > PAGE_SIZE && (
           <div className="owner-pagination">
             <button className="owner-button owner-button--small" disabled={page <= 1} onClick={() => setPage(page - 1)}>

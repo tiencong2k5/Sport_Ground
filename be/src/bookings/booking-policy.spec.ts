@@ -1,51 +1,65 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BookingStatus } from '../generated/prisma/client';
-import { checkCancellable } from './booking-policy';
+import {
+  canCancelBooking,
+  canReviewBooking,
+  isValidBookingSlotCount,
+} from './booking-policy';
 
-describe('checkCancellable', () => {
-  const now = new Date('2026-12-01T10:00:00+07:00');
-  const startIn = (hours: number) =>
-    new Date(now.getTime() + hours * 3_600_000);
+describe('booking policy', () => {
+  const now = new Date('2026-07-01T10:00:00.000Z');
 
-  it('đơn chờ xác nhận hủy được trước giờ chơi', () => {
-    const result = checkCancellable(
-      { status: BookingStatus.PENDING, startAt: startIn(0.5) },
-      now,
+  it('allows pending cancellation only before the start time', () => {
+    assert.equal(
+      canCancelBooking(BookingStatus.PENDING, new Date(now.getTime() + 1), now),
+      true,
     );
-    assert.equal(result.allowed, true);
+    assert.equal(canCancelBooking(BookingStatus.PENDING, now, now), false);
   });
 
-  it('đơn đã xác nhận phải hủy trước 2 giờ', () => {
+  it('allows confirmed cancellation at the two-hour boundary, but not after it', () => {
     assert.equal(
-      checkCancellable(
-        { status: BookingStatus.CONFIRMED, startAt: startIn(3) },
+      canCancelBooking(
+        BookingStatus.CONFIRMED,
+        new Date(now.getTime() + 2 * 60 * 60 * 1000),
         now,
-      ).allowed,
+      ),
       true,
     );
     assert.equal(
-      checkCancellable(
-        { status: BookingStatus.CONFIRMED, startAt: startIn(1) },
+      canCancelBooking(
+        BookingStatus.CONFIRMED,
+        new Date(now.getTime() + 2 * 60 * 60 * 1000 - 1),
         now,
-      ).allowed,
+      ),
       false,
     );
   });
 
-  it('không hủy đơn đã bắt đầu hoặc đã hủy', () => {
+  it('limits one booking to four whole slots', () => {
+    assert.equal(isValidBookingSlotCount(4), true);
+    assert.equal(isValidBookingSlotCount(5), false);
+    assert.equal(isValidBookingSlotCount(2.5), false);
+  });
+
+  it('allows reviews only after a completed booking has ended', () => {
     assert.equal(
-      checkCancellable(
-        { status: BookingStatus.PENDING, startAt: startIn(-1) },
+      canReviewBooking(
+        BookingStatus.COMPLETED,
+        new Date(now.getTime() - 1),
         now,
-      ).allowed,
-      false,
+      ),
+      true,
     );
+    assert.equal(canReviewBooking(BookingStatus.COMPLETED, now, now), true);
+    assert.equal(canReviewBooking(BookingStatus.CONFIRMED, now, now), false);
     assert.equal(
-      checkCancellable(
-        { status: BookingStatus.CANCELLED, startAt: startIn(5) },
+      canReviewBooking(
+        BookingStatus.COMPLETED,
+        new Date(now.getTime() + 1),
         now,
-      ).allowed,
+      ),
       false,
     );
   });
