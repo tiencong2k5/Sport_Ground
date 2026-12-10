@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { completeBooking, confirmBooking, rejectBooking, type OwnerBooking } from '../owner.api'
 import { errorMessage } from '../owner.format'
 
@@ -14,7 +14,25 @@ export function BookingActions({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [now] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const run = async (action: () => Promise<unknown>, message: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      onDone(message)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   if (booking.status === 'CONFIRMED') {
     const ended = new Date(booking.endAt).getTime() <= now
@@ -35,19 +53,6 @@ export function BookingActions({
   if (booking.status !== 'PENDING') return null
   // Đơn đã qua giờ chơi thì không xác nhận được nữa, chỉ còn từ chối để dọn danh sách.
   const expired = new Date(booking.endAt).getTime() <= now
-
-  const run = async (action: () => Promise<unknown>, message: string) => {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-      onDone(message)
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   if (rejecting) {
     return (
