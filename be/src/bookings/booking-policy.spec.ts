@@ -54,6 +54,7 @@ describe('booking policy', () => {
     );
     assert.equal(canReviewBooking(BookingStatus.COMPLETED, now, now), true);
     assert.equal(canReviewBooking(BookingStatus.CONFIRMED, now, now), false);
+    assert.equal(canReviewBooking(BookingStatus.PENDING, now, now), false);
     assert.equal(
       canReviewBooking(
         BookingStatus.COMPLETED,

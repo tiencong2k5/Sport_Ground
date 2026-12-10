@@ -12,6 +12,8 @@
   font-family: Inter, 'Segoe UI', sans-serif;
 }
 
+.landing-loading { min-height: 35vh; display: grid; place-items: center; color: #5f6c77; }
+
 .landing-field-detail .field-detail { width: min(1220px, calc(100% - 48px)); margin: 0 auto; }
 
 .landing-header {

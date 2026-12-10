@@ -108,8 +108,6 @@ export class OwnerFieldsService {
       await this.cloudinary.deleteImage(uploadedImage.publicId).catch(() => undefined);
       throw error;
     }
-    // The caller refreshes the venue after creation; returning the full detail here
-    // would repeat ownership and relation queries without adding useful information.
     return { id: fieldId };
   }
 

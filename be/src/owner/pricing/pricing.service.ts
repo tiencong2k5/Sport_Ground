@@ -10,11 +10,11 @@ import { toPriceRule } from '../common/owner-response';
 import { PriceRuleDto, SetPriceRulesDto } from './price-rule.dto';
 import {
   calculatePrice,
-  findPriceRuleError,
   minuteToTime,
   PriceQuote,
   timeRangeEndMinute,
   timeToMinute,
+  validatePriceRuleForm,
 } from './price-calculator';
 
 @Injectable()
@@ -46,7 +46,7 @@ export class PricingService {
       effectiveFrom: rule.effectiveFrom ?? null,
       effectiveTo: rule.effectiveTo ?? null,
     }));
-    const error = findPriceRuleError(mappedRules);
+    const error = validatePriceRuleForm(mappedRules);
     if (error) throw new BadRequestException(error);
     for (const rule of mappedRules) {
       if (rule.effectiveFrom && rule.effectiveTo && rule.effectiveFrom > rule.effectiveTo) {

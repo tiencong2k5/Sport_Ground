@@ -3,6 +3,30 @@ import { BookingStatus } from '../generated/prisma/client';
 export const MAX_BOOKING_SLOTS = 4;
 export const CONFIRMED_CANCELLATION_NOTICE_MS = 2 * 60 * 60 * 1000;
 
+export type BookingLifecycleStatus = Extract<
+  BookingStatus,
+  'PENDING' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED'
+>;
+
+const bookingTransitions: Record<BookingLifecycleStatus, readonly BookingLifecycleStatus[]> = {
+  [BookingStatus.PENDING]: [BookingStatus.CONFIRMED, BookingStatus.CANCELLED, BookingStatus.REJECTED],
+  [BookingStatus.CONFIRMED]: [BookingStatus.COMPLETED, BookingStatus.CANCELLED],
+  [BookingStatus.COMPLETED]: [],
+  [BookingStatus.CANCELLED]: [],
+  [BookingStatus.REJECTED]: [],
+};
+
+export function isBookingLifecycleStatus(value: string): value is BookingLifecycleStatus {
+  return Object.hasOwn(bookingTransitions, value);
+}
+
+export function canTransitionBooking(
+  current: BookingLifecycleStatus,
+  next: BookingLifecycleStatus,
+): boolean {
+  return bookingTransitions[current].includes(next);
+}
+
 export function isValidBookingSlotCount(slotCount: number): boolean {
   return Number.isInteger(slotCount) && slotCount >= 1 && slotCount <= MAX_BOOKING_SLOTS;
 }
@@ -25,10 +49,5 @@ export function canReviewBooking(
   endAt: Date,
   now: Date,
 ): boolean {
-  // A confirmed reservation is reviewable once its booked time has ended,
-  // even when the owner has not yet used the separate completion action.
-  return (
-    (status === BookingStatus.COMPLETED || status === BookingStatus.CONFIRMED) &&
-    endAt <= now
-  );
+  return status === BookingStatus.COMPLETED && endAt <= now;
 }

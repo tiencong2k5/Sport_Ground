@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/api'
+import type { PriceRuleForm } from '../../../../shared/price-rules'
 import { saveSession, type AuthResponse } from '../auth/auth.api'
 
 // ---------- Kiểu dữ liệu ----------
@@ -367,7 +368,7 @@ export const deleteField = (fieldId: string) =>
     method: 'DELETE',
   })
 
-export const setPriceRules = (fieldId: string, rules: PriceRule[]) =>
+export const setPriceRules = (fieldId: string, rules: PriceRuleForm[]) =>
   apiRequest<PriceRule[]>(`/owner/fields/${id(fieldId)}/price-rules`, json('PUT', { rules }))
 export const getPriceQuote = (fieldId: string, startAt: string, endAt: string) =>
   apiRequest<PriceQuote>(`/owner/fields/${id(fieldId)}/price-quote${toQuery({ startAt, endAt })}`, auth)

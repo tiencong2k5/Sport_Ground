@@ -101,6 +101,10 @@ export default function AdminApp() {
     administrators: readDataCache<AdminAdministrator[]>(administratorsCacheKey) ?? [],
   }))
   const [tab, setTab] = useState<Tab>('dashboard')
+  useEffect(() => {
+    const labels: Record<Tab, string> = { dashboard: 'Dashboard', owners: 'Quản lý chủ sân', users: 'Quản lý khách hàng', complaints: 'Khiếu nại' }
+    document.title = `${labels[tab]} | Quản trị SportBooking.vn`
+  }, [tab])
   const [loading, setLoading] = useState(
     () => Boolean(sessionStorage.getItem('accessToken')) && !storedAuthUser,
   )
@@ -468,7 +472,7 @@ export default function AdminApp() {
             onView={showUser}
           onStatus={(id, status, reason) => { void changeAccountStatus(id, status, reason) }}
             onReview={(id, status, reason) => { void reviewOwner(id, status, reason) }}
-          /> : <div className="admin-loading">Äang táº£i danh sÃ¡ch chá»§ sÃ¢nâ€¦</div>
+          /> : <div className="admin-loading">Đang tải danh sách chủ sân…</div>
         )}
         {tab === 'users' && (
           ownersReady && usersReady ? <UsersPanel
@@ -477,7 +481,7 @@ export default function AdminApp() {
             acting={acting}
             onView={showUser}
             onStatus={(id, status, reason) => { void changeAccountStatus(id, status, reason) }}
-          /> : <div className="admin-loading">Äang táº£i danh sÃ¡ch ngÆ°á»i dÃ¹ngâ€¦</div>
+          /> : <div className="admin-loading">Đang tải danh sách người dùng…</div>
         )}
         {tab === 'complaints' && (
           complaintsReady && administratorsReady ? <ComplaintsPanel
@@ -487,7 +491,7 @@ export default function AdminApp() {
             onFiltersChange={setComplaintFilters}
             acting={acting}
             onOpen={showComplaint}
-          /> : <div className="admin-loading">Äang táº£i khiáº¿u náº¡iâ€¦</div>
+          /> : <div className="admin-loading">Đang tải khiếu nại…</div>
         )}
       </main>
       {(detailLoading || selectedUser) && (

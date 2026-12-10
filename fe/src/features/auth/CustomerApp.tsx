@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../lib/api'
-import { getCurrentUser, getRoleHome, getStoredAuthUser, logout, type CurrentUser } from './auth.api'
+import { getCurrentUser, getRoleHome, getStoredAuthUser, logout, useAppAuthVersion, type CurrentUser } from './auth.api'
 import CustomerPortal from './CustomerPortal'
 import { RoleLoginPage } from './RoleLoginPage'
 import './portal.css'
 
 export default function CustomerApp() {
+  useAppAuthVersion()
   const [user, setUser] = useState<CurrentUser | null>(() => {
     const stored = getStoredAuthUser()
     return stored ? { userId: stored.id, email: stored.email, name: stored.name, phone: stored.phone, roles: stored.roles, status: stored.status ?? 'ACTIVE' } : null

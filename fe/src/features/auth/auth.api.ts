@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { apiRequest } from '../../lib/api'
+import { useAppStore } from '../../lib/app-store'
 
 export interface AuthUser {
   id: string
@@ -76,6 +77,7 @@ export function saveSession(session: AuthResponse) {
   sessionStorage.setItem('refreshToken', session.refreshToken)
   sessionStorage.setItem('authUser', JSON.stringify(session.user))
   window.dispatchEvent(new Event('auth-session-change'))
+  useAppStore.getState().sessionChanged()
 }
 
 export function logout() {
@@ -83,6 +85,7 @@ export function logout() {
   sessionStorage.removeItem('refreshToken')
   sessionStorage.removeItem('authUser')
   window.dispatchEvent(new Event('auth-session-change'))
+  useAppStore.getState().sessionChanged()
 }
 
 let cachedUserJson: string | null = null
@@ -115,4 +118,8 @@ export function useCurrentUser() {
 
 export function getStoredAuthUser() {
   return readCurrentUser()
+}
+
+export function useAppAuthVersion() {
+  return useAppStore((state) => state.authVersion)
 }

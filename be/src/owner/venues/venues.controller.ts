@@ -68,7 +68,6 @@ export class VenuesController {
     return this.venues.remove(user.userId, venueId);
   }
 
-  /** Cấu hình giờ mở/đóng cửa cho cả 7 ngày trong tuần. */
   @Put(':venueId/hours')
   setHours(
     @CurrentUser() user: AuthenticatedUser,

@@ -22,10 +22,7 @@ export interface FieldRow {
 const MAX_DAYS = 366;
 const MAX_MONTHS = 36;
 
-/**
- * Doanh thu = tổng `totalPrice` của các đơn đã xác nhận, tính theo ngày chơi
- * (startAt, giờ VN). Đơn chờ duyệt / bị từ chối / đã hủy không được tính.
- */
+// Doanh thu chỉ tính đơn đã xác nhận, theo ngày chơi (giờ VN).
 @Injectable()
 export class RevenueService {
   constructor(private readonly prisma: PrismaService) {}
@@ -84,7 +81,6 @@ export class RevenueService {
         ORDER BY revenue DESC`,
     ]);
 
-    // Điền 0 cho các ngày/tháng không có đơn để biểu đồ liền mạch.
     const byPeriod = new Map(periodRows.map((row) => [row.period, row]));
     const series = periods.map((period) => ({
       period,
@@ -103,7 +99,6 @@ export class RevenueService {
     };
   }
 
-  /** Số liệu nhanh cho trang tổng quan của chủ sân. */
   async getOverview(ownerId: string) {
     const now = new Date();
     const today = toVnParts(now).date;

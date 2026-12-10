@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { BookingActions } from '../components/BookingActions'
+import { OwnerScheduleTable, type OwnerCalendarLane } from '../components/OwnerScheduleTable'
 import { BookingStatusBadge, Card, Empty, FormField, Loading, Notice, PageHeader } from '../components/ui'
 import {
   createBlock,
@@ -8,7 +9,6 @@ import {
   getVenue,
   getVenueSchedule,
   getVenues,
-  type DaySchedule,
   type OwnerField,
   type Slot,
 } from '../owner.api'
@@ -23,7 +23,7 @@ const mondayOf = (date: string) => {
   return addDays(date, day === 0 ? -6 : 1 - day)
 }
 
-type CalendarLane = { key: string; title: string; subtitle: string; day: DaySchedule }
+type CalendarLane = OwnerCalendarLane
 type CalendarEvent = { key: string; slot: Slot; startMinute: number; endMinute: number }
 type StatusFilter = 'all' | 'booked' | 'pending' | 'blocked'
 
@@ -35,6 +35,7 @@ export function SchedulePage() {
   const [fieldChoice, setFieldChoice] = useState(initial.get('field') ?? '')
   const [date, setDate] = useState(todayVn())
   const [filter, setFilter] = useState<StatusFilter>('all')
+  const [calendarView, setCalendarView] = useState<'timeline' | 'grid'>('timeline')
   const [selected, setSelected] = useState<{ slot: Slot; fieldName: string; fieldId: string } | null>(null)
   const [message, setMessage] = useState('')
   const [blockOpen, setBlockOpen] = useState(false)
@@ -167,6 +168,10 @@ export function SchedulePage() {
               <button className={mode === 'day' ? 'is-active' : ''} onClick={() => setMode('day')}>Theo ngày</button>
               <button className={mode === 'week' ? 'is-active' : ''} onClick={() => { setFieldChoice(fieldChoice || venue.data?.fields[0]?.id || ''); setMode('week') }}>Theo tuần</button>
             </div>
+            <div className="owner-calendar-mode" role="group" aria-label="Kiểu hiển thị">
+              <button className={calendarView === 'timeline' ? 'is-active' : ''} onClick={() => setCalendarView('timeline')}>Dòng thời gian</button>
+              <button className={calendarView === 'grid' ? 'is-active' : ''} onClick={() => setCalendarView('grid')}>Dạng lưới</button>
+            </div>
           </div>
         </div>
         <div className="owner-calendar-statusbar">
@@ -186,6 +191,7 @@ export function SchedulePage() {
         {mode === 'day' ? <Notice>{daySchedule.error}</Notice> : <Notice>{weekSchedule.error}</Notice>}
         {(mode === 'day' && !daySchedule.data && !daySchedule.error) || (mode === 'week' && !weekSchedule.data && !weekSchedule.error) ? <Loading /> :
           !lanes.length ? <Empty>{mode === 'day' ? 'Cụm sân chưa có sân con.' : 'Không có lịch cho sân con đã chọn.'}</Empty> :
+            calendarView === 'grid' ? <OwnerScheduleTable lanes={lanes} filter={filter} onSelect={(lane, slot) => setSelected({ slot, fieldName: mode === 'day' ? lane.title : `${weekSchedule.data?.field.name ?? 'Sân'} · ${lane.title} ${lane.subtitle}`, fieldId: mode === 'day' ? lane.key : fieldId })} /> :
             <div className="owner-calendar-timeline-scroll">
               <div className="owner-calendar-lane-grid" style={{ gridTemplateColumns: `76px repeat(${lanes.length}, minmax(${mode === 'day' ? 220 : 140}px, 1fr))` }}>
                 <div className="owner-calendar-timeline-corner">GIỜ</div>

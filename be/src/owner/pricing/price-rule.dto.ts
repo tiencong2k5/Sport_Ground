@@ -1,4 +1,5 @@
 import { Transform, Type } from 'class-transformer';
+import type { PriceRuleForm } from '../../../../shared/price-rules';
 import {
   ArrayMaxSize,
   IsArray,
@@ -57,6 +58,8 @@ export class PriceRuleDto {
   @IsInt()
   priority?: number;
 }
+
+export type PriceRuleShared = PriceRuleForm;
 
 export class SetPriceRulesDto {
   @IsArray()

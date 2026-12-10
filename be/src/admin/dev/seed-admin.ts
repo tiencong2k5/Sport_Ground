@@ -1,12 +1,13 @@
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
+import type { PrismaClient } from '../../generated/prisma/client';
 import { createDevPrisma } from '../../owner/dev/dev-prisma';
 
 /** Dev only: creates an admin account plus demo customers, bookings and complaints. */
 const ADMIN = { email: 'admin@sportground.test', password: 'AdminDemo@2026', name: 'Admin Demo' };
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 
-async function ensureRole(prisma: any, name: string) {
+async function ensureRole(prisma: PrismaClient, name: string) {
   return prisma.role.upsert({
     where: { name },
     update: {},
@@ -14,7 +15,7 @@ async function ensureRole(prisma: any, name: string) {
   });
 }
 
-async function ensureUser(prisma: any, email: string, name: string, password: string, role: string, createdAt?: Date) {
+async function ensureUser(prisma: PrismaClient, email: string, name: string, password: string, role: string, createdAt?: Date) {
   const roleRow = await ensureRole(prisma, role);
   const user = await prisma.user.upsert({
     where: { email },
