@@ -1,4 +1,8 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
+// Production uses Vercel's same-origin proxy. This avoids browser CORS failures
+// even if VITE_API_URL is still set to the Railway origin in Vercel settings.
+const API_BASE_URL = import.meta.env.PROD
+  ? '/api/v1'
+  : import.meta.env.VITE_API_URL ?? '/api/v1'
 let refreshRequest: Promise<string | null> | null = null
 const inFlightGets = new Map<string, Promise<unknown>>()
 
@@ -18,6 +22,17 @@ export class ApiError extends Error {
 type ApiOptions = Omit<RequestInit, 'headers'> & {
   headers?: HeadersInit
   authenticated?: boolean
+}
+
+function unwrapApiEnvelope(payload: unknown): unknown {
+  if (
+    typeof payload === 'object' && payload !== null &&
+    'data' in payload && 'timestamp' in payload &&
+    typeof payload.timestamp === 'string'
+  ) {
+    return payload.data
+  }
+  return payload
 }
 
 export function apiRequest<T>(
@@ -58,9 +73,18 @@ async function performApiRequest<T>(
     return fetch(`${API_BASE_URL}${path}`, { ...options, headers: requestHeaders })
   }
 
-  let response = await send(
-    authenticated ? sessionStorage.getItem('accessToken') ?? undefined : undefined,
-  )
+  let response: Response
+  try {
+    response = await send(
+      authenticated ? sessionStorage.getItem('accessToken') ?? undefined : undefined,
+    )
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(
+      `Không kết nối được API (${API_BASE_URL}). Kiểm tra Vercel rewrite và trạng thái Railway.`,
+      0,
+    )
+  }
   if (
     response.status === 401 &&
     authenticated &&
@@ -87,7 +111,8 @@ async function performApiRequest<T>(
   }
 
   if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
+  const payload: unknown = await response.json()
+  return unwrapApiEnvelope(payload) as T
 }
 
 async function renewAccessToken(): Promise<string | null> {
@@ -107,7 +132,8 @@ async function renewAccessToken(): Promise<string | null> {
         return null
       }
 
-      const session = (await response.json()) as {
+      const payload: unknown = await response.json()
+      const session = unwrapApiEnvelope(payload) as {
         accessToken: string
         refreshToken: string
       }

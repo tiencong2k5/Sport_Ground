@@ -43,6 +43,18 @@ export default function OwnerApp() {
   const bootstrapStarted = useRef(false)
 
   useEffect(() => {
+    const section = path === '/' ? 'Tổng quan' : ({
+      '/venues': 'Quản lý cụm sân',
+      '/bookings': 'Đơn đặt sân',
+      '/schedule': 'Lịch sân',
+      '/revenue': 'Doanh thu',
+      '/complaints': 'Khiếu nại',
+      '/profile': 'Hồ sơ chủ sân',
+    } as Record<string, string>)[path] ?? 'Quản lý sân'
+    document.title = `${section} | SportBooking.vn`
+  }, [path])
+
+  useEffect(() => {
     if (bootstrapStarted.current) return
     if (session.state !== 'checking' && session.state !== 'ready') return
     bootstrapStarted.current = true

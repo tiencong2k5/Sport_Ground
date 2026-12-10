@@ -1,7 +1,9 @@
-import { FieldSearch } from './features/fields/FieldSearch'
-import { FieldDetailPage } from './features/fields/FieldDetailPage'
+import { lazy, Suspense, useEffect } from 'react'
 import { matchPath, useHashPath } from './lib/router'
 import './App.css'
+
+const FieldSearch = lazy(() => import('./features/fields/FieldSearch').then(({ FieldSearch: Page }) => ({ default: Page })))
+const FieldDetailPage = lazy(() => import('./features/fields/FieldDetailPage').then(({ FieldDetailPage: Page }) => ({ default: Page })))
 
 const sports = [
   { name: 'Sân bóng đá', detail: 'Sân 5, sân 7, sân 11', image: '/images/football-match.webp', icon: '⚽' },
@@ -15,9 +17,13 @@ function App() {
   const fieldRoute = matchPath('/fields/:id', path)
   const goToSearch = () => document.getElementById('search')?.scrollIntoView({ behavior: 'smooth' })
 
+  useEffect(() => {
+    document.title = fieldRoute ? 'Chi tiết sân | SportBooking.vn' : 'Đặt sân thể thao nhanh chóng | SportBooking.vn'
+  }, [fieldRoute?.id])
+
   if (fieldRoute) {
     const query = new URLSearchParams(path.split('?')[1] ?? '')
-    return <main className="landing-page landing-field-detail"><FieldDetailPage fieldId={fieldRoute.id} initialDate={query.get('date') ?? undefined} /></main>
+    return <main className="landing-page landing-field-detail"><Suspense fallback={<RouteLoading />}><FieldDetailPage fieldId={fieldRoute.id} initialDate={query.get('date') ?? undefined} /></Suspense></main>
   }
 
   return (
@@ -85,7 +91,7 @@ function App() {
       </section>
 
       <div className="landing-search-wrap">
-        <FieldSearch variant="landing" />
+        <Suspense fallback={<RouteLoading />}><FieldSearch variant="landing" /></Suspense>
       </div>
 
       <section className="sports-section" id="sports">
@@ -119,6 +125,10 @@ function App() {
       </footer>
     </main>
   )
+}
+
+function RouteLoading() {
+  return <div role="status" className="landing-loading">Đang tải nội dung…</div>
 }
 
 export default App

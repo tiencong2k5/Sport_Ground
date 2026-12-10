@@ -14,7 +14,7 @@ interface AsyncState<T> {
  * `loading` được suy ra từ việc kết quả hiện có có khớp key hiện tại hay không,
  * nên không cần setState đồng bộ trong effect.
  */
-export function useAsync<T>(key: string | null, load: () => Promise<T>) {
+export function useAsync<T, K extends string = string>(key: K | null, load: (key: K) => Promise<T>) {
   const [version, setVersion] = useState(0)
   const ownerId = getStoredAuthUser()?.id ?? 'owner'
   const cacheKey = key === null ? null : `sport-ground:owner:${ownerId}:${key}`
@@ -28,7 +28,7 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>) {
   useEffect(() => {
     if (requestKey === null) return
     let active = true
-    load()
+    load(key!)
       .then((data) => {
         if (!active) return
         if (cacheKey) writeDataCache(cacheKey, data)
@@ -38,7 +38,7 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>) {
     return () => {
       active = false
     }
-    // `load` thay đổi theo mỗi lần render; chỉ tải lại khi key đổi.
+    // Loader identity is intentionally omitted; keyed requests and reload control fetching.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey])
 

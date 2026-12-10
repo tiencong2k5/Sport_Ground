@@ -9,6 +9,7 @@ import {
 import {
   calculatePrice,
   findPriceRuleError,
+  validatePriceRuleForm,
   PriceRuleLike,
 } from './price-calculator';
 
@@ -143,5 +144,18 @@ describe('findPriceRuleError', () => {
       },
     ];
     assert.match(findPriceRuleError(invalid) ?? '', /30 phút/);
+  });
+});
+
+describe('validatePriceRuleForm', () => {
+  it('accepts a half-hour rule and rejects end-before-start', () => {
+    assert.equal(validatePriceRuleForm([{
+      name: 'Golden hour', dayOfWeek: null, startMinute: 17 * 60, endMinute: 19 * 60,
+      pricePerHour: 250_000, priority: 1, effectiveFrom: null, effectiveTo: null,
+    }]), null);
+    assert.match(validatePriceRuleForm([{
+      name: 'Invalid', dayOfWeek: null, startMinute: 19 * 60, endMinute: 17 * 60,
+      pricePerHour: 250_000, priority: 1, effectiveFrom: null, effectiveTo: null,
+    }]) ?? '', /sau/);
   });
 });

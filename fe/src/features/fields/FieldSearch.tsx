@@ -10,6 +10,7 @@ import {
   type SportField,
 } from './fields.api'
 import { formatPrice, todayInVietnam } from '../../lib/format'
+import { useAsyncData } from '../../lib/useAsyncData'
 import './FieldSearch.css'
 
 interface SearchForm {
@@ -73,18 +74,20 @@ function groupByLocation(fields: SportField[]) {
 
 export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'landing' }) {
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM)
-  const [options, setOptions] = useState<FieldFilterOptions>({
+  const cachedOptions: FieldFilterOptions = {
     sportTypes: [],
     areas: [],
     ...(getCachedFieldFilters() ?? {}),
-  })
+  }
+  const filterOptionsRequest = useAsyncData('field-filter-options', () => getFieldFilterOptions())
+  const options = filterOptionsRequest.data ?? cachedOptions
   const [fields, setFields] = useState<SportField[]>(() => getCachedDefaultFields() ?? [])
   const [appliedDate, setAppliedDate] = useState('')
   const appliedTimeFilter = Boolean(appliedDate)
   const [loading, setLoading] = useState(() => !getCachedDefaultFields())
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [filterError, setFilterError] = useState<string | null>(null)
+  const filterError = filterOptionsRequest.error
 
   const groups = useMemo(() => groupByLocation(fields), [fields])
   const minDate = todayInVietnam()
@@ -114,19 +117,6 @@ export function FieldSearch({ variant = 'default' }: { variant?: 'default' | 'la
 
   useEffect(() => {
     let active = true
-    getFieldFilterOptions()
-      .then((result) => {
-        if (active) setOptions(result)
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setFilterError(
-            err instanceof Error
-              ? `Không tải được gợi ý bộ môn/khu vực: ${err.message}`
-              : 'Không tải được gợi ý bộ môn/khu vực.',
-          )
-        }
-      })
     searchFields({})
       .then((result) => {
         if (active) setFields(result)

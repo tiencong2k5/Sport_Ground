@@ -1599,6 +1599,18 @@
 .owner-calendar-status-pill.is-active b { background: #ffffff30; color: white; }
 .owner-calendar-hint { color: #94a3b8; font-size: 11px; text-align: right; }
 .owner-calendar-timeline-card { padding: 0; overflow: hidden; border-color: #dce5ef; border-radius: 18px; }
+.owner-calendar-table-scroll { max-height: min(72vh, 780px); overflow: auto; }
+.owner-calendar-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; }
+.owner-calendar-table th,.owner-calendar-table td { min-width: 150px; padding: 8px; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; background: #fff; text-align: center; }
+.owner-calendar-table thead th { position: sticky; top: 0; z-index: 2; height: 58px; }
+.owner-calendar-table thead th:first-child,.owner-calendar-table tbody th { position: sticky; left: 0; z-index: 1; min-width: 70px; background: #f8fafc; }
+.owner-calendar-table thead th:first-child { z-index: 3; }
+.owner-calendar-table th strong,.owner-calendar-table th small { display: block; }
+.owner-calendar-table th small { margin-top: 3px; color: #64748b; font-weight: 400; }
+.owner-calendar-table-slot { width: 100%; min-height: 34px; border: 1px solid #a7f3d0; border-left-width: 3px; border-radius: 7px; background: #ecfdf5; color: #065f46; font-size: 11px; cursor: pointer; }
+.owner-calendar-table-slot.owner-calendar-event--pending,.owner-calendar-table-slot.owner-calendar-event--held { border-color: #fcd58a; background: #fff8e7; color: #92400e; }
+.owner-calendar-table-slot.owner-calendar-event--blocked { border-color: #cbd5e1; background: repeating-linear-gradient(-45deg,#dbe3ed 0 6px,#f8fafc 6px 12px); color: #334155; }
+.owner-calendar-table-slot:disabled { cursor: default; opacity: .55; }
 .owner-calendar-timeline-scroll { max-height: min(72vh, 780px); overflow: auto; scrollbar-color: #cbd5e1 transparent; }
 .owner-calendar-lane-grid { display: grid; min-width: 840px; align-items: start; border-top: 1px solid #e2e8f0; border-left: 1px solid #e2e8f0; }
 .owner-calendar-timeline-corner,.owner-calendar-lane-head { position: sticky; top: 0; z-index: 5; display: flex; height: 72px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; background: #fff; }

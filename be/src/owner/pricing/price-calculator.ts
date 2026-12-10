@@ -18,6 +18,15 @@ export interface PriceRuleLike {
   effectiveTo: string | null;
 }
 
+export type PriceRuleFormValue = Pick<
+  PriceRuleLike,
+  'dayOfWeek' | 'startMinute' | 'endMinute' | 'pricePerHour' | 'name' | 'priority' | 'effectiveFrom' | 'effectiveTo'
+>;
+
+export function validatePriceRuleForm(rules: readonly PriceRuleFormValue[]): string | null {
+  return findPriceRuleError(rules.map((rule) => ({ ...rule, status: 'ACTIVE' })));
+}
+
 export interface PriceSegment {
   date: string;
   dayOfWeek: number;

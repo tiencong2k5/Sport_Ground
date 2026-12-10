@@ -12,6 +12,7 @@ import { AvailabilityService } from '../availability/availability.service';
 import { OwnershipService } from '../common/ownership.service';
 import { addDays, vnDateMinuteToInstant } from '../common/vn-time';
 import { OwnerBookingQueryDto } from './owner-booking.dto';
+import { canTransitionBooking, isBookingLifecycleStatus } from '../../bookings/booking-policy';
 
 const bookingInclude = {
   user: { select: { id: true, name: true, email: true, phone: true } },
@@ -69,6 +70,7 @@ export class OwnerBookingsService {
   async confirm(ownerId: string, bookingId: string) {
     const booking = await this.getOwnedBooking(ownerId, bookingId);
     this.assertPending(booking.status);
+    this.assertTransition(booking.status, BookingStatus.CONFIRMED);
     if (booking.endAt <= new Date()) {
       throw new BadRequestException('Đơn đã quá giờ chơi, không thể xác nhận');
     }
@@ -119,6 +121,7 @@ export class OwnerBookingsService {
   async reject(ownerId: string, bookingId: string, reason: string) {
     const booking = await this.getOwnedBooking(ownerId, bookingId);
     this.assertPending(booking.status);
+    this.assertTransition(booking.status, BookingStatus.REJECTED);
 
     await this.prisma.$transaction(async (transaction) => {
       const { count } = await transaction.booking.updateMany({
@@ -168,6 +171,7 @@ export class OwnerBookingsService {
     if (booking.status !== BookingStatus.CONFIRMED) {
       throw new ConflictException('Chỉ hoàn thành được đơn đã xác nhận');
     }
+    this.assertTransition(booking.status, BookingStatus.COMPLETED);
     const now = new Date();
     if (booking.endAt > now) {
       throw new BadRequestException('Chỉ hoàn thành đơn sau khi đã hết giờ chơi');
@@ -278,6 +282,12 @@ export class OwnerBookingsService {
   private assertPending(status: BookingStatus) {
     if (status !== BookingStatus.PENDING) {
       throw new ConflictException(`Chỉ xử lý được đơn đang chờ duyệt (hiện tại: ${status})`);
+    }
+  }
+
+  private assertTransition(current: BookingStatus, next: BookingStatus) {
+    if (!isBookingLifecycleStatus(current) || !isBookingLifecycleStatus(next) || !canTransitionBooking(current, next)) {
+      throw new ConflictException(`Không thể chuyển đơn từ ${current} sang ${next}`);
     }
   }
 

@@ -17,6 +17,8 @@ import {
   canReviewBooking,
   CONFIRMED_CANCELLATION_NOTICE_MS,
   isValidBookingSlotCount,
+  canTransitionBooking,
+  isBookingLifecycleStatus,
 } from './booking-policy';
 import { BookingHistoryQueryDto } from './dto/booking-history-query.dto';
 import { BookingNoteDto } from './dto/booking-note.dto';
@@ -230,6 +232,9 @@ export class BookingsService {
     if (!canCancelBooking(booking.status, booking.startAt, now)) {
       throw new ConflictException('Đơn đặt sân không còn trong thời hạn được hủy');
     }
+    if (!isBookingLifecycleStatus(booking.status) || !canTransitionBooking(booking.status, BookingStatus.CANCELLED)) {
+      throw new ConflictException(`Không thể chuyển đơn từ ${booking.status} sang ${BookingStatus.CANCELLED}`);
+    }
 
     await this.runSerializable(async (transaction) => {
       const { count } = await transaction.booking.updateMany({
@@ -411,10 +416,7 @@ export class BookingsService {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2034'
-      ) {
+      if (isBookingConflict(error)) {
         throw new ConflictException(
           'Khung giờ vừa được người khác đặt hoặc giữ; vui lòng chọn giờ khác',
         );
@@ -506,4 +508,13 @@ export class BookingsService {
   private instantForVnMinute(date: string, minute: number) {
     return vnDateMinuteToInstant(date, minute);
   }
+}
+
+function isBookingConflict(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (error.code === 'P2034') return true;
+  if (error.code !== 'P2004') return false;
+  const databaseError = error.meta?.database_error;
+  return typeof databaseError === 'string' &&
+    (databaseError.includes('Booking_no_overlap') || databaseError.includes('23P01'));
 }

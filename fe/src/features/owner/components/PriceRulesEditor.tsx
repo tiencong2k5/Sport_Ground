@@ -8,6 +8,7 @@ import {
   vnLocalToIso,
 } from '../owner.format'
 import { FormField, Notice } from './ui'
+import { validatePriceRules, type PriceRuleInput } from '../price-rules.schema'
 
 const DAYS = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 
@@ -55,45 +56,18 @@ export function PriceRulesEditor({
     setRows((current) => current.filter((row) => row.key !== key))
   }
 
-  const validate = (): string | null => {
-    for (const row of rows) {
-      if (!row.name.trim()) return 'Nhập tên quy tắc giá.'
-      const start = toMinute(row.startTime)
-      const end = row.endTime === '00:00' ? 1440 : toMinute(row.endTime)
-      if (start % 30 || end % 30) return 'Giờ của khung giá phải tròn 30 phút.'
-      if (end <= start) return 'Giờ kết thúc khung giá phải sau giờ bắt đầu.'
-      if (!Number.isInteger(row.pricePerHour) || row.pricePerHour < 0) return 'Giá phải là số nguyên ≥ 0.'
-    }
-    for (let index = 0; index < rows.length; index += 1) {
-      for (let nextIndex = index + 1; nextIndex < rows.length; nextIndex += 1) {
-        const current = rows[index]
-        const next = rows[nextIndex]
-        if (
-          current.dayOfWeek !== next.dayOfWeek ||
-          (current.priority ?? 0) !== (next.priority ?? 0) ||
-          !dateRangesOverlap(current, next)
-        ) continue
-        const currentStart = toMinute(current.startTime)
-        const currentEnd = current.endTime === '00:00' ? 1440 : toMinute(current.endTime)
-        const nextStart = toMinute(next.startTime)
-        const nextEnd = next.endTime === '00:00' ? 1440 : toMinute(next.endTime)
-        if (currentStart < nextEnd && nextStart < currentEnd) {
-          return 'Các khung cùng thứ và độ ưu tiên bị chồng giờ.'
-        }
-      }
-    }
-    return null
-  }
-
   const save = async () => {
-    const problem = validate()
-    if (problem) return setError(problem)
+    const input: PriceRuleInput[] = rows.map(({ name, dayOfWeek, startTime, endTime, pricePerHour, priority, effectiveFrom, effectiveTo }) => ({
+      name, dayOfWeek, startTime, endTime, pricePerHour, priority, effectiveFrom, effectiveTo,
+    }))
+    const validation = validatePriceRules(input)
+    if (!validation.valid) return setError(validation.message)
     setSaving(true)
     setError('')
     try {
       await setPriceRules(
         fieldId,
-        rows.map((rule) => ({
+        input.map((rule) => ({
           name: rule.name,
           dayOfWeek: rule.dayOfWeek,
           startTime: rule.startTime,
@@ -222,18 +196,6 @@ export function PriceRulesEditor({
       </div>
       <PriceQuotePreview fieldId={fieldId} />
     </div>
-  )
-}
-
-function toMinute(time: string) {
-  const [hours, minutes] = time.split(':').map(Number)
-  return hours * 60 + minutes
-}
-
-function dateRangesOverlap(first: PriceRule, second: PriceRule) {
-  return (
-    (!first.effectiveTo || !second.effectiveFrom || first.effectiveTo >= second.effectiveFrom) &&
-    (!second.effectiveTo || !first.effectiveFrom || second.effectiveTo >= first.effectiveFrom)
   )
 }
 

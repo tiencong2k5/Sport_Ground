@@ -29,3 +29,8 @@ a {
 a {
   color: inherit;
 }
+ .not-found-page { min-height: 100vh; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; color: #122033; text-align: center; }
+ .not-found-page p { margin: 0; color: #10a977; font-size: 14px; font-weight: 800; letter-spacing: .2em; }
+ .not-found-page h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); }
+ .not-found-page span { color: #64748b; }
+ .not-found-page a { margin-top: 12px; padding: 12px 20px; border-radius: 10px; background: #0f172a; color: white; text-decoration: none; }

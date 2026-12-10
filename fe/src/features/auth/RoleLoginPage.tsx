@@ -39,7 +39,9 @@ export function RoleLoginPage({ message }: { message?: string } = {}) {
       setError(
         caught instanceof ApiError
           ? caught.message
-          : 'Không thể kết nối máy chủ. Vui lòng thử lại.',
+          : caught instanceof Error
+            ? `Không thể hoàn tất đăng nhập: ${caught.message}`
+            : 'Không thể kết nối máy chủ. Vui lòng thử lại.',
       )
     } finally {
       setBusy(false)
