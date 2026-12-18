@@ -1,6 +1,132 @@
+# Hệ thống microservices Sport Ground. Chạy cả hệ thống bằng MỘT lệnh:
+#   docker compose up --build
+# Điểm vào duy nhất: API Gateway http://localhost:8080
+#
+# Các giá trị bí mật bên dưới là giá trị DEMO cục bộ. Muốn đổi: tạo tệp .env (Git bỏ qua)
+# và đặt JWT_SECRET, OWNER_SERVICE_TOKEN, BOOKING_DB_PASSWORD, OWNER_DB_PASSWORD.
+name: sport-ground
+
+x-demo-secrets: &demo-secrets
+  JWT_SECRET: "${JWT_SECRET:-demo-jwt-secret-change-me-0123456789}"
+  OWNER_SERVICE_TOKEN: "${OWNER_SERVICE_TOKEN:-demo-owner-service-token-0123456789}"
+
 services:
+  # ---------- API Gateway (Long) ----------
+  gateway:
+    build: ./services/gateway
+    environment:
+      <<: *demo-secrets
+      GATEWAY_PORT: "8080"
+      GATEWAY_BIND: "0.0.0.0"
+      BOOKING_SERVICE_URL: http://booking-service:3013
+      OWNER_SERVICE_URL: http://owner-service:3012
+      GATEWAY_UPSTREAM_TIMEOUT_MS: "8000"
+      GATEWAY_ALLOWED_ORIGINS: http://localhost:5173
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      booking-service:
+        condition: service_healthy
+
+  # ---------- Dịch vụ Đặt sân (Long) ----------
+  booking-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: sport_ground_booking
+      POSTGRES_USER: booking_app
+      POSTGRES_PASSWORD: "${BOOKING_DB_PASSWORD:-bookingdemo123}"
+    volumes:
+      - booking-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "booking_app", "-d", "sport_ground_booking"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  booking-service:
+    build: ./services/booking-service
+    environment:
+      <<: *demo-secrets
+      BOOKING_PORT: "3013"
+      BOOKING_BIND: "0.0.0.0"
+      BOOKING_DATABASE_URL: "postgresql://booking_app:${BOOKING_DB_PASSWORD:-bookingdemo123}@booking-db:5432/sport_ground_booking"
+      # Địa chỉ dịch vụ Chủ sân lấy từ biến môi trường
+      OWNER_SERVICE_URL: http://owner-service:3012/api/v1
+      OWNER_TIMEOUT_MS: "${OWNER_TIMEOUT_MS:-1500}"
+      OWNER_RETRIES: "${OWNER_RETRIES:-2}"
+      OWNER_BREAKER_THRESHOLD: "5"
+      OWNER_BREAKER_RESET_MS: "10000"
+      # safe = có timeout/thử lại/hoàn tác; naive = tắt để đo số liệu "trước khi xử lý"
+      BOOKING_RESILIENCE_MODE: "${BOOKING_RESILIENCE_MODE:-safe}"
+    depends_on:
+      booking-db:
+        condition: service_healthy
+    # Không phụ thuộc owner-service: Đặt sân vẫn chạy (và trả 503 rõ ràng) khi Chủ sân tắt
+
+  # ---------- Dịch vụ Chủ sân (Tuyến) ----------
+  owner-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: sport_ground_owner
+      POSTGRES_USER: owner_app
+      POSTGRES_PASSWORD: "${OWNER_DB_PASSWORD:-ownerdemo123}"
+    volumes:
+      - owner-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "owner_app", "-d", "sport_ground_owner"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  owner-migrate:
+    image: sport-ground-owner:local
+    build:
+      context: .
+      dockerfile: be/Dockerfile.owner
+    environment:
+      OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:-ownerdemo123}@owner-db:5432/sport_ground_owner"
+    depends_on:
+      owner-db:
+        condition: service_healthy
+    entrypoint: ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "prisma.owner.config.ts"]
+
+  owner-service:
+    image: sport-ground-owner:local
+    pull_policy: never
+    environment:
+      OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:-ownerdemo123}@owner-db:5432/sport_ground_owner"
+      OWNER_JWT_SECRET: "${JWT_SECRET:-demo-jwt-secret-change-me-0123456789}"
+      OWNER_SERVICE_TOKEN: "${OWNER_SERVICE_TOKEN:-demo-owner-service-token-0123456789}"
+      OWNER_PORT: "3012"
+      OWNER_BIND: "0.0.0.0"
+    depends_on:
+      owner-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3012/api/v1/health',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  # Dữ liệu mẫu cho demo: 1 chủ sân đã duyệt, 1 cụm sân, 1 sân mở 06:00-22:00, giá 120.000đ/giờ
+  owner-seed:
+    image: sport-ground-owner:local
+    pull_policy: never
+    environment:
+      OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:-ownerdemo123}@owner-db:5432/sport_ground_owner"
+      OWNER_JWT_SECRET: "${JWT_SECRET:-demo-jwt-secret-change-me-0123456789}"
+      OWNER_ALLOW_DEMO_FIXTURE: "1"
+    depends_on:
+      owner-migrate:
+        condition: service_completed_successfully
+    entrypoint: ["node", "dist/be/src/owner/standalone/demo-fixture.js"]
+    restart: "no"
+
+  # ---------- PostgreSQL cho ứng dụng web cũ (chỉ chạy khi gọi đích danh) ----------
+  # docker compose up -d postgres
   postgres:
     image: postgres:17-alpine
+    profiles: ["legacy"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: sport_ground
@@ -12,4 +138,6 @@ services:
       - sport-ground-postgres:/var/lib/postgresql/data
 
 volumes:
+  booking-db-data:
+  owner-db-data:
   sport-ground-postgres:

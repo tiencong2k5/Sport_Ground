@@ -1,0 +1,419 @@
+{
+  "info": {
+    "name": "Sport Ground - Đặt sân (Long) qua API Gateway",
+    "description": "Mọi yêu cầu đi qua API Gateway {{baseUrl}}. Token được tạo tự động từ jwtSecret (cùng giá trị JWT_SECRET trong docker-compose). Cần dữ liệu mẫu của dịch vụ Chủ sân (service owner-seed). Chạy theo thứ tự: các yêu cầu sau dùng biến do yêu cầu trước lưu.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const cryptoJs = require('crypto-js');",
+          "// Tạo access token HS256 từ jwtSecret (giống demo-tokens.js) và chọn khung giờ ngẫu nhiên trong tương lai",
+          "function b64url(words) { return cryptoJs.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_'); }",
+          "function sign(sub) {",
+          "  const secret = pm.collectionVariables.get('jwtSecret');",
+          "  const header = b64url(cryptoJs.enc.Utf8.parse(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));",
+          "  const now = Math.floor(Date.now() / 1000);",
+          "  const payload = b64url(cryptoJs.enc.Utf8.parse(JSON.stringify({ sub, tokenUse: 'access', tokenVersion: 0, iat: now, exp: now + 7200 })));",
+          "  return header + '.' + payload + '.' + b64url(cryptoJs.HmacSHA256(header + '.' + payload, secret));",
+          "}",
+          "pm.collectionVariables.set('customerToken', sign('c0000000-0000-4000-8000-000000000001'));",
+          "pm.collectionVariables.set('customer2Token', sign('c0000000-0000-4000-8000-000000000002'));",
+          "pm.collectionVariables.set('ownerToken', sign(pm.collectionVariables.get('ownerUserId')));",
+          "if (!pm.collectionVariables.get('slotDate')) {",
+          "  const days = 2 + Math.floor(Math.random() * 60);",
+          "  const vn = new Date(Date.now() + 7 * 3600 * 1000 + days * 86400 * 1000);",
+          "  pm.collectionVariables.set('slotDate', vn.toISOString().slice(0, 10));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "jwtSecret",
+      "value": "demo-jwt-secret-change-me-0123456789"
+    },
+    {
+      "key": "fieldId",
+      "value": "a0000000-0000-4000-8000-000000000007"
+    },
+    {
+      "key": "ownerUserId",
+      "value": "a0000000-0000-4000-8000-000000000001"
+    },
+    {
+      "key": "slotDate",
+      "value": ""
+    },
+    {
+      "key": "holdId",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "customerToken",
+      "value": ""
+    },
+    {
+      "key": "customer2Token",
+      "value": ""
+    },
+    {
+      "key": "ownerToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Long - 5 yêu cầu chính",
+      "item": [
+        {
+          "name": "L1. Health dịch vụ Đặt sân (qua Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đúng dịch vụ booking', () => pm.expect(pm.response.json().service).to.eql('booking'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/services/booking/health"
+          }
+        },
+        {
+          "name": "L2. Khách giữ chỗ 18:00-19:00 (luồng Đặt sân -> Chủ sân)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('Trạng thái HOLD có giá', () => { pm.expect(b.status).to.eql('HOLD'); pm.expect(b.totalPrice).to.eql(120000); });",
+                  "pm.collectionVariables.set('holdId', b.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Thành công: Đặt sân giữ khung giờ, hỏi Chủ sân giờ mở cửa và giá, trả HOLD có giá 120.000đ, hạn 5 phút.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fieldId\": \"{{fieldId}}\",\n  \"startAt\": \"{{slotDate}}T18:00:00+07:00\",\n  \"endAt\": \"{{slotDate}}T19:00:00+07:00\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/holds"
+          }
+        },
+        {
+          "name": "L3. Khách khác giữ cùng khung giờ -> 409 (chống trùng)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi SLOT_TAKEN', () => pm.expect(pm.response.json().code).to.eql('SLOT_TAKEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Lỗi nghiệp vụ: khung giờ đang được người khác giữ.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fieldId\": \"{{fieldId}}\",\n  \"startAt\": \"{{slotDate}}T18:00:00+07:00\",\n  \"endAt\": \"{{slotDate}}T19:00:00+07:00\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/holds"
+          }
+        },
+        {
+          "name": "L4. Khách gửi form đặt sân -> PENDING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Chờ chủ sân duyệt', () => pm.expect(b.status).to.eql('PENDING'));",
+                  "pm.collectionVariables.set('bookingId', b.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van A\",\n  \"customerPhone\": \"0912345678\",\n  \"note\": \"Đặt qua Postman\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/holds/{{holdId}}/confirm"
+          }
+        },
+        {
+          "name": "L5. Chủ sân duyệt đơn -> CONFIRMED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đã xác nhận', () => pm.expect(pm.response.json().status).to.eql('CONFIRMED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "description": "Giao diện chủ sân gọi API này của Đặt sân. Đặt sân hỏi Chủ sân để kiểm tra quyền sở hữu sân.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ownerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/owner/bookings/{{bookingId}}/confirm"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Long - yêu cầu bổ sung (lỗi nghiệp vụ)",
+      "item": [
+        {
+          "name": "L6. Giữ 5 khung liên tiếp -> 422 (tối đa 4 khung)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Mã lỗi TOO_MANY_SLOTS', () => pm.expect(pm.response.json().code).to.eql('TOO_MANY_SLOTS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Chủ sân báo giá thành công nhưng vi phạm quy tắc tối đa 4 khung; Đặt sân hoàn tác chỗ giữ.",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fieldId\": \"{{fieldId}}\",\n  \"startAt\": \"{{slotDate}}T06:00:00+07:00\",\n  \"endAt\": \"{{slotDate}}T11:00:00+07:00\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/holds"
+          }
+        },
+        {
+          "name": "L7. Giữ ngoài giờ mở cửa 22:00-23:00 -> 409 (Chủ sân từ chối)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi FIELD_UNAVAILABLE', () => pm.expect(pm.response.json().code).to.eql('FIELD_UNAVAILABLE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fieldId\": \"{{fieldId}}\",\n  \"startAt\": \"{{slotDate}}T22:00:00+07:00\",\n  \"endAt\": \"{{slotDate}}T23:00:00+07:00\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/holds"
+          }
+        },
+        {
+          "name": "L8. Gọi API không có token -> 401 tại Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Gateway chặn', () => pm.expect(pm.response.json().source).to.eql('gateway'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/bookings"
+          }
+        },
+        {
+          "name": "L9. Lịch sử đặt sân của khách",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Có đơn vừa đặt', () => pm.expect(pm.response.json().items.map(i => i.id)).to.include(pm.collectionVariables.get('bookingId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?scope=upcoming"
+          }
+        },
+        {
+          "name": "L10. Khách hủy đơn đã xác nhận (còn hơn 2 giờ) -> CANCELLED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đã hủy', () => pm.expect(pm.response.json().status).to.eql('CANCELLED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Đổi lịch\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/cancel"
+          }
+        },
+        {
+          "name": "L11. Hủy lại đơn đã hủy -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi INVALID_STATUS', () => pm.expect(pm.response.json().code).to.eql('INVALID_STATUS'));",
+                  "pm.collectionVariables.set('slotDate', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/cancel"
+          }
+        }
+      ]
+    }
+  ]
+}

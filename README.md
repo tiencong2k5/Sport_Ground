@@ -6,6 +6,19 @@ Khung monorepo cho website đặt lịch sân thể thao:
 - `be/`: NestJS REST API, Prisma và PostgreSQL.
 - Backend dùng JWT Bearer token; `JwtAuthGuard` bảo vệ các API cần đăng nhập.
 
+## Hệ thống microservices (bài tập lớn)
+
+Chạy cả hệ thống (API Gateway, dịch vụ Đặt sân, dịch vụ Chủ sân, mỗi dịch vụ một DB riêng) bằng một lệnh:
+
+```powershell
+docker compose up --build
+```
+
+Điểm vào duy nhất: API Gateway `http://localhost:8080`.
+
+- Đặt sân, Gateway, Docker Compose: `docs/booking-service.md`
+- Chủ sân: `docs/owner-service.md`
+
 ## Yêu cầu
 
 - Node.js 22 trở lên và npm.
