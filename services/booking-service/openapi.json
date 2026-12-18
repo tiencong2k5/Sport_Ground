@@ -1,0 +1,301 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Sport Ground - Dịch vụ Đặt sân",
+    "version": "1.0.0",
+    "description": "Giữ chỗ 5 phút, xác nhận, lịch sử, hủy đơn, chủ sân duyệt/từ chối. Kiểm tra trùng giờ và vòng đời đơn thuộc dịch vụ này. Thông tin sân, giờ mở cửa, giá và quyền sở hữu sân được hỏi từ dịch vụ Chủ sân qua HTTP (timeout, thử lại, circuit breaker)."
+  },
+  "servers": [
+    { "url": "http://localhost:8080/api/v1", "description": "Qua API Gateway" },
+    { "url": "http://localhost:3013/api/v1", "description": "Gọi thẳng dịch vụ (chỉ khi phát triển)" }
+  ],
+  "tags": [
+    { "name": "Vận hành" },
+    { "name": "Khách hàng" },
+    { "name": "Chủ sân" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Vận hành"],
+        "summary": "Kiểm tra dịch vụ và DB",
+        "responses": {
+          "200": { "description": "Hoạt động", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } },
+          "503": { "description": "DB không khả dụng" }
+        }
+      }
+    },
+    "/bookings/holds": {
+      "post": {
+        "tags": ["Khách hàng"],
+        "summary": "Giữ chỗ 5 phút (luồng 2 dịch vụ: Đặt sân -> Chủ sân, hoàn tác nếu Chủ sân lỗi)",
+        "security": [{ "bearer": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldInput" } } } },
+        "responses": {
+          "201": { "description": "Đã giữ chỗ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Booking" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "description": "Sân không tồn tại hoặc ngừng hoạt động (theo Chủ sân)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "SLOT_TAKEN: khung giờ đã có người giữ/đặt; FIELD_UNAVAILABLE: ngoài giờ mở cửa, lệch khung hoặc bảo trì", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "422": { "description": "PAST_SLOT: giờ đã qua; TOO_MANY_SLOTS: quá 4 khung; MISALIGNED_SLOT", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "502": { "$ref": "#/components/responses/BadGateway" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/bookings/holds/{id}/confirm": {
+      "post": {
+        "tags": ["Khách hàng"],
+        "summary": "Gửi form đặt sân cho chỗ đang giữ: HOLD -> PENDING",
+        "security": [{ "bearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ContactInput" } } } },
+        "responses": {
+          "200": { "description": "Đơn chờ chủ sân duyệt", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Booking" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "HOLD_NOT_ACTIVE hoặc sân vừa bị khóa (FIELD_UNAVAILABLE)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "410": { "description": "HOLD_EXPIRED: quá 5 phút giữ chỗ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "description": "Chủ sân không khả dụng; chỗ giữ được GIỮ NGUYÊN để khách thử lại khi còn hạn", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/bookings/holds/{id}": {
+      "delete": {
+        "tags": ["Khách hàng"],
+        "summary": "Bỏ giữ chỗ (idempotent)",
+        "security": [{ "bearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "responses": {
+          "204": { "description": "Đã trả chỗ (hoặc không có gì để trả)" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/bookings": {
+      "get": {
+        "tags": ["Khách hàng"],
+        "summary": "Lịch sử đặt sân của khách",
+        "security": [{ "bearer": [] }],
+        "parameters": [
+          { "name": "scope", "in": "query", "schema": { "type": "string", "enum": ["all", "upcoming", "past"], "default": "all" } },
+          { "$ref": "#/components/parameters/Status" },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BookingPage" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/bookings/{id}": {
+      "get": {
+        "tags": ["Khách hàng"],
+        "summary": "Chi tiết đơn kèm lịch sử trạng thái",
+        "security": [{ "bearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "responses": {
+          "200": { "description": "Chi tiết", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BookingDetail" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/bookings/{id}/cancel": {
+      "patch": {
+        "tags": ["Khách hàng"],
+        "summary": "Hủy đơn theo quy định (PENDING: trước giờ chơi; CONFIRMED: trước ít nhất 2 giờ)",
+        "security": [{ "bearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReasonInput" } } } },
+        "responses": {
+          "200": { "description": "Đã hủy", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Booking" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "INVALID_STATUS hoặc STALE_STATUS", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "422": { "description": "CANCEL_NOT_ALLOWED: quá hạn hủy", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/owner/bookings": {
+      "get": {
+        "tags": ["Chủ sân"],
+        "summary": "Đơn của các sân thuộc chủ sân (danh sách sân hỏi từ dịch vụ Chủ sân)",
+        "security": [{ "bearer": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/Status" },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BookingPage" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "504": { "$ref": "#/components/responses/Timeout" }
+        }
+      }
+    },
+    "/owner/bookings/{id}/confirm": {
+      "patch": {
+        "tags": ["Chủ sân"],
+        "summary": "Chủ sân duyệt đơn: PENDING -> CONFIRMED",
+        "security": [{ "bearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "responses": {
+          "200": { "description": "Đã duyệt", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Booking" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "INVALID_STATUS: đơn không còn chờ duyệt hoặc đã quá giờ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "description": "Không kiểm tra được quyền sở hữu sân; đơn giữ nguyên", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/owner/bookings/{id}/reject": {
+      "patch": {
+        "tags": ["Chủ sân"],
+        "summary": "Chủ sân từ chối đơn: PENDING -> REJECTED",
+        "security": [{ "bearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReasonInput" } } } },
+        "responses": {
+          "200": { "description": "Đã từ chối", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Booking" } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "description": "INVALID_STATUS", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT (HS256, payload { sub, tokenUse: 'access' })" }
+    },
+    "parameters": {
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "Status": { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "CONFIRMED", "REJECTED", "CANCELLED"] } },
+      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+      "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
+    },
+    "responses": {
+      "BadRequest": { "description": "Dữ liệu không hợp lệ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Unauthorized": { "description": "Thiếu hoặc sai access token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Forbidden": { "description": "Không phải chủ sân đã được duyệt", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "Không tìm thấy", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "BadGateway": { "description": "Dịch vụ Chủ sân lỗi nội bộ hoặc sai cấu hình token dịch vụ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Unavailable": { "description": "OWNER_UNAVAILABLE: không kết nối được Chủ sân hoặc circuit breaker đang mở. Không có đơn/chỗ giữ nào bị tạo", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Timeout": { "description": "OWNER_TIMEOUT: Chủ sân không phản hồi trong thời gian cho phép", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["statusCode", "message"],
+        "properties": {
+          "statusCode": { "type": "integer" },
+          "error": { "type": "string" },
+          "message": { "type": "string" },
+          "code": { "type": "string", "example": "SLOT_TAKEN" },
+          "path": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "ok" },
+          "service": { "type": "string", "example": "booking" },
+          "database": { "type": "string", "example": "connected" },
+          "ownerCircuit": { "type": "object", "properties": { "state": { "type": "string", "enum": ["CLOSED", "OPEN", "HALF_OPEN"] }, "consecutiveFailures": { "type": "integer" } } }
+        }
+      },
+      "HoldInput": {
+        "type": "object",
+        "required": ["fieldId", "startAt", "endAt"],
+        "properties": {
+          "fieldId": { "type": "string", "format": "uuid" },
+          "startAt": { "type": "string", "format": "date-time", "example": "2026-12-20T18:00:00+07:00" },
+          "endAt": { "type": "string", "format": "date-time", "example": "2026-12-20T19:00:00+07:00" }
+        }
+      },
+      "ContactInput": {
+        "type": "object",
+        "required": ["customerName", "customerPhone"],
+        "properties": {
+          "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+          "customerPhone": { "type": "string", "pattern": "^(0|\\+84)(3|5|7|8|9)\\d{8}$", "example": "0912345678" },
+          "note": { "type": "string", "maxLength": 500 }
+        }
+      },
+      "ReasonInput": {
+        "type": "object",
+        "properties": { "reason": { "type": "string", "maxLength": 300 } }
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "code": { "type": "string", "example": "BK-MJ1ABC-1A2B3C" },
+          "userId": { "type": "string", "format": "uuid" },
+          "fieldId": { "type": "string", "format": "uuid" },
+          "startAt": { "type": "string", "format": "date-time" },
+          "endAt": { "type": "string", "format": "date-time" },
+          "status": { "type": "string", "enum": ["HOLD", "PENDING", "CONFIRMED", "REJECTED", "CANCELLED", "EXPIRED", "RELEASED"] },
+          "holdExpiresAt": { "type": "string", "format": "date-time", "nullable": true },
+          "slotMinutes": { "type": "integer", "nullable": true },
+          "totalPrice": { "type": "number", "nullable": true },
+          "customerName": { "type": "string", "nullable": true },
+          "customerPhone": { "type": "string", "nullable": true },
+          "note": { "type": "string", "nullable": true },
+          "statusReason": { "type": "string", "nullable": true },
+          "canCancel": { "type": "boolean" },
+          "cancelBlockedReason": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "BookingDetail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Booking" },
+          {
+            "type": "object",
+            "properties": {
+              "history": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": { "type": "string", "nullable": true },
+                    "to": { "type": "string" },
+                    "reason": { "type": "string", "nullable": true },
+                    "at": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "BookingPage": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Booking" } },
+          "total": { "type": "integer" },
+          "page": { "type": "integer" },
+          "limit": { "type": "integer" }
+        }
+      }
+    }
+  }
+}
