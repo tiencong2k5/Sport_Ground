@@ -1,0 +1,47 @@
+name: sport-ground-owner
+services:
+  owner-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: sport_ground_owner
+      POSTGRES_USER: owner_app
+      POSTGRES_PASSWORD: "${OWNER_DB_PASSWORD:?required (URL-safe value)}"
+    volumes:
+      - owner-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "owner_app", "-d", "sport_ground_owner"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  owner-migrate:
+    image: sport-ground-owner:local
+    build:
+      context: .
+      dockerfile: be/Dockerfile.owner
+    environment:
+      OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:?required}@owner-db:5432/sport_ground_owner"
+    depends_on:
+      owner-db:
+        condition: service_healthy
+    entrypoint: ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "prisma.owner.config.ts"]
+  owner-service:
+    image: sport-ground-owner:local
+    pull_policy: never
+    environment:
+      OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:?required}@owner-db:5432/sport_ground_owner"
+      OWNER_JWT_SECRET: "${OWNER_JWT_SECRET:?min 24 characters}"
+      OWNER_SERVICE_TOKEN: "${OWNER_SERVICE_TOKEN:?min 24 characters}"
+      OWNER_PORT: "3012"
+      OWNER_BIND: "0.0.0.0"
+    ports:
+      - "127.0.0.1:${OWNER_HOST_PORT:-3012}:3012"
+    depends_on:
+      owner-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3012/api/v1/health',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+volumes:
+  owner-db-data:

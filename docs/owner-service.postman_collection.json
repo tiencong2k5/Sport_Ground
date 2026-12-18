@@ -1,0 +1,153 @@
+{
+  "info": {
+    "name": "Sport Ground – Owner Service (local)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "5 ca cho riêng dịch vụ Chủ sân, không thay bài kiểm thử tích hợp. Chạy sau khi seed demo; đặt token cục bộ, không lưu vào collection chia sẻ."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3012/api/v1"
+    },
+    {
+      "key": "ownerToken",
+      "value": ""
+    },
+    {
+      "key": "venueId",
+      "value": "a0000000-0000-4000-8000-000000000005"
+    },
+    {
+      "key": "fieldId",
+      "value": "a0000000-0000-4000-8000-000000000007"
+    }
+  ],
+  "item": [
+    {
+      "name": "OWN-01 · Health database",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Owner + DB ready', () => {const body=pm.response.json(); pm.expect(body.service).to.eql('owner'); pm.expect(body.database).to.eql('connected');});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health",
+        "header": []
+      }
+    },
+    {
+      "name": "OWN-02 · Danh sách cụm sân của chủ",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Có đúng mã cụm demo', () => pm.expect(pm.response.json().map(v=>v.id)).to.include(pm.variables.get('venueId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/owner/venues",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OWN-03 · Chi tiết sân của chủ",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Có đúng mã sân demo', () => pm.expect(pm.response.json().id).to.eql(pm.variables.get('fieldId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/owner/fields/{{fieldId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OWN-04 · Từ chối khách không token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/owner/venues",
+        "header": []
+      }
+    },
+    {
+      "name": "OWN-05 · Từ chối giờ hoạt động thiếu ngày",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/owner/venues/{{venueId}}/hours",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"days\": [\n    {\n      \"dayOfWeek\": 1,\n      \"openMinute\": 360,\n      \"closeMinute\": 1320,\n      \"isClosed\": false\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

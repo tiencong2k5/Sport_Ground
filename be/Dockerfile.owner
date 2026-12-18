@@ -1,0 +1,15 @@
+FROM node:24-bookworm-slim
+ENV NODE_ENV=production
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY be/package*.json be/
+WORKDIR /app/be
+RUN npm ci --include=dev
+COPY be/prisma ./prisma
+COPY be/prisma.owner.config.ts be/tsconfig.json ./
+COPY be/src ./src
+COPY shared /app/shared
+RUN ./node_modules/.bin/prisma generate --config prisma.owner.config.ts && ./node_modules/.bin/tsc -p tsconfig.json --incremental false
+USER node
+EXPOSE 3012
+ENTRYPOINT ["node", "dist/be/src/owner/standalone/main.js"]

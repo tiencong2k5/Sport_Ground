@@ -1,0 +1,14 @@
+*
+!be/
+!be/package.json
+!be/package-lock.json
+!be/tsconfig.json
+!be/prisma.owner.config.ts
+!be/prisma/
+!be/prisma/**
+!be/src/
+!be/src/**
+be/src/generated/
+be/src/generated/**
+!shared/
+!shared/**
