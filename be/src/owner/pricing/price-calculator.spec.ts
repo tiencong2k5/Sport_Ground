@@ -1,7 +1,9 @@
 import * as assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from '@jest/globals';
 import {
   dayOfWeekOf,
+  formatMinute,
+  isWeekend,
   isValidDateString,
   toVnParts,
   vnDateMinuteToInstant,
@@ -9,7 +11,10 @@ import {
 import {
   calculatePrice,
   findPriceRuleError,
+  minuteToTime,
   PriceRuleLike,
+  timeRangeEndMinute,
+  timeToMinute,
 } from './price-calculator';
 
 const activeRule = {
@@ -82,6 +87,16 @@ describe('vn-time', () => {
     assert.equal(isValidDateString('26-01-01'), false);
   });
 
+  it('nhận diện cuối tuần và định dạng phút trong ngày', () => {
+    assert.equal(isWeekend(0), true);
+    assert.equal(isWeekend(6), true);
+    assert.equal(isWeekend(3), false);
+    assert.equal(formatMinute(0), '00:00');
+    assert.equal(formatMinute(8 * 60 + 5), '08:05');
+    assert.equal(formatMinute(1439), '23:59');
+    assert.equal(formatMinute(1440), '24:00');
+  });
+
   it('chuyển các mốc nửa đêm Việt Nam sang instant UTC', () => {
     assert.equal(vnDateMinuteToInstant('2026-11-25', 0).toISOString(), '2026-11-24T17:00:00.000Z');
     assert.equal(vnDateMinuteToInstant('2026-11-25', 1439).toISOString(), '2026-11-25T16:59:00.000Z');
@@ -126,10 +141,33 @@ describe('calculatePrice', () => {
     assert.equal(price(at('2026-11-28', 16), at('2026-11-28', 18)).totalPrice, 900_000);
   });
 
+  it('ưu tiên rule theo thứ khi cùng mức priority và nằm đúng ngày hiệu lực', () => {
+    const equalPriorityRules: PriceRuleLike[] = [
+      {
+        ...activeRule, dayOfWeek: null, startMinute: 0, endMinute: 1440,
+        pricePerHour: 100_000, name: 'Base', priority: 5,
+      },
+      {
+        ...activeRule, dayOfWeek: 3, startMinute: 17 * 60, endMinute: 20 * 60,
+        pricePerHour: 200_000, name: 'Wednesday special', priority: 5,
+        effectiveFrom: '2026-11-25', effectiveTo: '2026-11-25',
+      },
+    ];
+    const quote = calculatePrice(equalPriorityRules, at('2026-11-25', 18), at('2026-11-25', 19));
+    assert.equal(quote.totalPrice, 200_000);
+    assert.equal(quote.segments[0].name, 'Wednesday special');
+  });
+
   it('áp dụng quy tắc của từng ngày khi khoảng thời gian qua nửa đêm', () => {
     const quote = price(at('2026-11-27', 23), at('2026-11-28', 1));
     assert.equal(quote.totalPrice, 600_000);
     assert.deepEqual(quote.segments.map((segment) => segment.dayOfWeek), [5, 6]);
+  });
+
+  it('bỏ qua đoạn ngày cuối rỗng khi giờ kết thúc đúng nửa đêm', () => {
+    const quote = price(at('2026-11-25', 23), at('2026-11-26', 0));
+    assert.equal(quote.totalPrice, 300_000);
+    assert.equal(quote.segments.length, 1);
   });
 
   it('duyệt từng ngày trong khoảng nhiều ngày', () => {
@@ -149,9 +187,28 @@ describe('calculatePrice', () => {
   });
 
   it('gộp các đoạn giá liền kề có cùng tên và đơn giá', () => {
-    const quote = price(at('2026-11-25', 8), at('2026-11-25', 10));
+    const baseRule: PriceRuleLike = {
+      ...activeRule, dayOfWeek: null, startMinute: 0, endMinute: 1440,
+      pricePerHour: 300_000, name: 'Base', priority: 10,
+    };
+    const lowerPriorityCut: PriceRuleLike = {
+      ...activeRule, dayOfWeek: null, startMinute: 10 * 60, endMinute: 11 * 60,
+      pricePerHour: 200_000, name: 'Lower priority', priority: 1,
+    };
+    const quote = calculatePrice(
+      [baseRule, lowerPriorityCut],
+      at('2026-11-25', 8),
+      at('2026-11-25', 12),
+    );
     assert.equal(quote.segments.length, 1);
-    assert.equal(quote.segments[0].amount, 600_000);
+    assert.equal(quote.segments[0].amount, 1_200_000);
+  });
+
+  it('chuyển phút trong ngày sang giờ UTC và chuẩn hóa giờ kết thúc 00:00', () => {
+    assert.equal(timeToMinute(new Date('1970-01-01T02:30:00.000Z')), 150);
+    assert.equal(timeRangeEndMinute(new Date('1970-01-01T00:00:00.000Z')), 1440);
+    assert.equal(timeRangeEndMinute(new Date('1970-01-01T01:30:00.000Z')), 90);
+    assert.equal(minuteToTime(600).toISOString(), '1970-01-01T10:00:00.000Z');
   });
 
   it('bỏ qua rule không hoạt động hoặc ngoài ngày hiệu lực', () => {

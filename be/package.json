@@ -16,8 +16,8 @@
     "owner:approve": "nest build && node dist/owner/dev/approve-owner.js",
     "test:auth": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/auth/auth.service.spec.js",
     "test:complaint": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/complaints/complaint-policy.spec.js dist/test/auth/auth.service.spec.js",
-    "test:booking": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/bookings/booking-policy.spec.js dist/test/owner/pricing/price-calculator.spec.js",
-    "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node --test dist/test/owner/pricing/price-calculator.spec.js",
+    "test:booking": "tsc -p tsconfig.json --outDir dist/test --incremental false && node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand dist/test/bookings/booking-policy.spec.js dist/test/owner/pricing/price-calculator.spec.js",
+    "test:owner": "tsc -p tsconfig.json --outDir dist/test --incremental false && node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand dist/test/owner/pricing/price-calculator.spec.js",
     "db:seed:fields": "nest build && node dist/fields/dev/seed-fields.js",
     "smoke:realtime": "node scripts/realtime-smoke.mjs"
   },
@@ -52,6 +52,7 @@
     "@types/pg": "^8.15.5",
     "eslint": "^9.30.0",
     "globals": "^16.3.0",
+    "jest": "^30.5.2",
     "prisma": "^7.10.1",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.35.1"
