@@ -30,6 +30,15 @@ describe('booking policy', () => {
     assert.equal(
       canCancelBooking(
         BookingStatus.CONFIRMED,
+        new Date(now.getTime() + 2 * 60 * 60 * 1000 + 1),
+        now,
+      ),
+      true,
+    );
+    assert.equal(canCancelBooking(BookingStatus.CANCELLED, now, now), false);
+    assert.equal(
+      canCancelBooking(
+        BookingStatus.CONFIRMED,
         new Date(now.getTime() + 2 * 60 * 60 * 1000 - 1),
         now,
       ),
@@ -38,12 +47,16 @@ describe('booking policy', () => {
   });
 
   it('limits one booking to four whole slots', () => {
+    assert.equal(isValidBookingSlotCount(0), false);
+    assert.equal(isValidBookingSlotCount(-1), false);
+    assert.equal(isValidBookingSlotCount(1), true);
     assert.equal(isValidBookingSlotCount(4), true);
     assert.equal(isValidBookingSlotCount(5), false);
     assert.equal(isValidBookingSlotCount(2.5), false);
+    assert.equal(isValidBookingSlotCount(Number.NaN), false);
   });
 
-  it('allows reviews only after a completed booking has ended', () => {
+  it('allows reviews for completed or ended confirmed bookings only', () => {
     assert.equal(
       canReviewBooking(
         BookingStatus.COMPLETED,
@@ -53,7 +66,8 @@ describe('booking policy', () => {
       true,
     );
     assert.equal(canReviewBooking(BookingStatus.COMPLETED, now, now), true);
-    assert.equal(canReviewBooking(BookingStatus.CONFIRMED, now, now), false);
+    assert.equal(canReviewBooking(BookingStatus.CONFIRMED, now, now), true);
+    assert.equal(canReviewBooking(BookingStatus.PENDING, now, now), false);
     assert.equal(
       canReviewBooking(
         BookingStatus.COMPLETED,
