@@ -24,5 +24,6 @@ if (process.argv.includes('--regression')) {
     'owner/pricing/price-calculator.spec.ts',
     'complaints/complaint-policy.spec.ts',
     'auth/auth.service.spec.ts',
+    'integration/web-projection.spec.ts',
   ]) require(path.join(root, spec));
 }

@@ -74,10 +74,16 @@ export class WebIntegrationController {
         const holdStatus = status === 'HOLD' ? HoldStatus.ACTIVE : status === 'EXPIRED' ? HoldStatus.EXPIRED : HoldStatus.RELEASED;
         const expiresAt = new Date(String(row.hold_expires_at));
         if (!Number.isFinite(expiresAt.getTime())) throw new BadRequestException('Invalid hold expiry');
-        await tx.bookingHold.upsert({ where: { id },
-          create: { id, userId, fieldId, startAt, endAt, expiresAt, status: holdStatus },
-          update: { status: holdStatus, expiresAt },
-        });
+        // Stage one precedes Owner validation: a rejected/nonexistent field can
+        // legitimately appear here without a quote. Acknowledge that event but
+        // only materialize holds whose field snapshot was accepted by Owner.
+        // Otherwise one foreign-key failure would block the global outbox.
+        if (row.field_snapshot) {
+          await tx.bookingHold.upsert({ where: { id },
+            create: { id, userId, fieldId, startAt, endAt, expiresAt, status: holdStatus },
+            update: { status: holdStatus, expiresAt },
+          });
+        }
       } else {
         const totalPrice = Number(row.total_price);
         if (!Number.isFinite(totalPrice) || totalPrice < 0) throw new BadRequestException('Invalid booking price');

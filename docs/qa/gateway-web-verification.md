@@ -7,7 +7,7 @@ Môi trường: Docker Compose project `sport-ground-web-integration`, hai Postg
 | Kiểm tra | Kết quả quan sát |
 | --- | --- |
 | Build NestJS / Vite | Thành công |
-| Owner standalone + regression | 34/34 |
+| Owner standalone + regression | 36/36, gồm bỏ qua hold chưa có quote và replay projection |
 | Booking unit/integration invariants | 30/30 |
 | Gateway routing/error tests | 8/8 |
 | Frontend unit tests | 19/19 |
