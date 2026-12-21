@@ -6,10 +6,16 @@ export default defineRailway((ctx) => {
     branch: 'codex/gateway-web-deploy', rootDirectory,
   });
   const restart = { restartPolicyType: 'ON_FAILURE' as const, restartPolicyMaxRetries: 5 };
-  const postgres17 = (name: string) => database(name, 'postgres', {
-    image: 'ghcr.io/railwayapp-templates/postgres-ssl:17',
-    defaultMountPath: '/var/lib/postgresql/data',
-  });
+  const postgres17 = (name: string) => {
+    const db = database(name, 'postgres', {
+      image: 'ghcr.io/railwayapp-templates/postgres-ssl:17',
+      defaultMountPath: '/var/lib/postgresql/data',
+    });
+    // Railway's provisioner may initialize its default PG18 directory before
+    // applying a custom image. Keep the PG17 cluster in its own directory.
+    db.variables = { PGDATA: { type: 'literal', value: '/var/lib/postgresql/data/pgdata17' } };
+    return db;
+  };
   const ownerDb = postgres17('owner-db');
   const bookingDb = postgres17('booking-db');
   const owner = service('owner', {
