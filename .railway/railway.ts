@@ -1,4 +1,4 @@
-import { defineRailway, github, postgres, project, service } from 'railway/iac';
+import { database, defineRailway, github, project, service } from 'railway/iac';
 
 // Apply to a dedicated SportGround environment after reviewing `config plan`.
 export default defineRailway((ctx) => {
@@ -6,8 +6,12 @@ export default defineRailway((ctx) => {
     branch: 'codex/gateway-web-deploy', rootDirectory,
   });
   const restart = { restartPolicyType: 'ON_FAILURE' as const, restartPolicyMaxRetries: 5 };
-  const ownerDb = postgres('owner-db');
-  const bookingDb = postgres('booking-db');
+  const postgres17 = (name: string) => database(name, 'postgres', {
+    image: 'ghcr.io/railwayapp-templates/postgres-ssl:17',
+    defaultMountPath: '/var/lib/postgresql/data',
+  });
+  const ownerDb = postgres17('owner-db');
+  const bookingDb = postgres17('booking-db');
   const owner = service('owner', {
     source: source(),
     build: { builder: 'DOCKERFILE', dockerfilePath: 'be/Dockerfile.owner', watchPatterns: ['be/**', 'shared/**'] },
