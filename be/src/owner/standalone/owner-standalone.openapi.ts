@@ -60,8 +60,8 @@ export const ownerOpenApi = {
       PriceRule: { allOf: [priceRule, object({ id: str('uuid'), status: str(), dayOfWeek: { ...int(0, 6), nullable: true }, effectiveFrom: { ...str('date'), nullable: true }, effectiveTo: { ...str('date'), nullable: true } })] },
       SetRules: object({ rules: { ...array(ref('PriceRule')), maxItems: 48 } }, ['rules']),
       PriceSegment: object({ date: str('date'), startMinute: int(0, 1440), endMinute: int(0, 1440), pricePerHour: number, amount: number, name: str(), dayOfWeek: int(0, 6) }),
-      Quote: object({ segments: array(ref('PriceSegment')), totalPrice: number }, ['segments', 'totalPrice']),
-      OperationalQuote: { allOf: [ref('Quote'), object({ fieldId: str('uuid'), startAt: str('date-time'), endAt: str('date-time'), slotMinutes: { type: 'integer' } }, ['fieldId', 'startAt', 'endAt', 'slotMinutes'])] },
+      Quote: object({ segments: array(ref('PriceSegment')), totalPrice: number, quoteVersion: str() }, ['segments', 'totalPrice']),
+      OperationalQuote: { allOf: [ref('Quote'), object({ fieldId: str('uuid'), startAt: str('date-time'), endAt: str('date-time'), slotMinutes: { type: 'integer' }, field: ref('Field') }, ['fieldId', 'startAt', 'endAt', 'slotMinutes'])] },
     },
   },
 };

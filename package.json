@@ -1,6 +1,15 @@
 {
+  "private": true,
+  "scripts": {
+    "test:proxy": "node --test test/gateway-proxy.test.cjs",
+    "check:railway": "tsc -p .railway/tsconfig.json"
+  },
   "dependencies": {
     "@neon/config": "^1.14.18",
     "@neon/env": "^2.1.21"
+  },
+  "devDependencies": {
+    "railway": "3.26.0",
+    "typescript": "5.9.3"
   }
 }

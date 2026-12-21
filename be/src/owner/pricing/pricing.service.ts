@@ -104,7 +104,7 @@ export class PricingService {
       effectiveFrom: rule.effectiveFrom?.toISOString().slice(0, 10) ?? null,
       effectiveTo: rule.effectiveTo?.toISOString().slice(0, 10) ?? null,
     }));
-    return calculatePrice(rules, startAt, endAt);
+    return { ...calculatePrice(rules, startAt, endAt), quoteVersion: field.pricingRules.map((rule) => rule.id).sort().join(',') };
   }
 
   private parseTime(value: string) {

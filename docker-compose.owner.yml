@@ -27,6 +27,7 @@ services:
   owner-service:
     image: sport-ground-owner:local
     pull_policy: never
+    command: ["node", "dist/be/src/owner/standalone/main.js"]
     environment:
       OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:?required}@owner-db:5432/sport_ground_owner"
       OWNER_JWT_SECRET: "${OWNER_JWT_SECRET:?min 24 characters}"

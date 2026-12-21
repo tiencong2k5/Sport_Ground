@@ -9,7 +9,7 @@ import {
   isValidDateString,
   toVnParts,
 } from '../owner/common/vn-time';
-import { timeToMinute } from '../owner/pricing/price-calculator';
+import { timeToMinute, timeRangeEndMinute } from '../owner/pricing/price-calculator';
 import { AvailabilityQueryDto } from './dto/availability-query.dto';
 import { SearchFieldsDto } from './dto/search-fields.dto';
 import { TimeRange, toTimeRange } from './time-range';
@@ -76,7 +76,7 @@ export class FieldsService {
         const hours = field.operatingHours.find((item) => item.dayOfWeek === dayOfWeek);
         if (!hours || hours.isClosed || start.date !== query.date || end.date !== query.date) return false;
         const openMinute = timeToMinute(hours.openTime);
-        const closeMinute = timeToMinute(hours.closeTime);
+        const closeMinute = timeRangeEndMinute(hours.closeTime);
         return start.minute >= openMinute &&
           end.minute <= closeMinute &&
           (start.minute - openMinute) % hours.slotDuration === 0 &&

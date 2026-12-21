@@ -13,7 +13,9 @@ export function createPool(databaseUrl) {
 
 /** Tạo bảng khi khởi động (idempotent). Khóa advisory để 2 bản chạy cùng lúc không đụng nhau. */
 export async function migrate(pool) {
-  const sql = await readFile(new URL('./sql/001_init.sql', import.meta.url), 'utf8');
+  const sql = (await Promise.all(['001_init.sql', '002_web_integration.sql'].map(
+    (name) => readFile(new URL(`./sql/${name}`, import.meta.url), 'utf8'),
+  ))).join('\n');
   const client = await pool.connect();
   try {
     await client.query('SELECT pg_advisory_lock(424242)');

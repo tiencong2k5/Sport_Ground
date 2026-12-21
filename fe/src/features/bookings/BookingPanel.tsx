@@ -189,7 +189,7 @@ export function BookingPanel({ field, selection, onScheduleChanged, onBooked }: 
         {selection.slots.map((slot) => <div key={slot.startAt}><span>{slot.startTime}–{slot.endTime} · {slot.price == null ? 'Chưa có giá' : formatPrice(slot.price)}</span><strong>{formatPrice(slot.price)}</strong></div>)}
       </div>
       <dl><dt>Tổng thời lượng</dt><dd>{durationMinutes / 60} giờ</dd><dt>Phương thức</dt><dd>Thanh toán trực tiếp tại sân</dd></dl>
-      <div className="booking-total-row"><span>Tổng tiền</span><strong>{formatPrice(range.price)}</strong></div>
+      <div className="booking-total-row"><span>Tổng tiền</span><strong>{formatPrice(hold.totalPrice)}</strong></div>
       <p className="booking-note">Chưa hỗ trợ thanh toán trực tuyến. Bạn thanh toán với chủ sân theo chính sách tại sân.</p>
     </section>
 

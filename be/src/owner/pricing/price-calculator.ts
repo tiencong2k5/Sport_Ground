@@ -40,6 +40,7 @@ export interface PriceSegment {
 export interface PriceQuote {
   totalPrice: number;
   segments: PriceSegment[];
+  quoteVersion?: string;
 }
 
 export function calculatePrice(

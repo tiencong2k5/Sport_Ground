@@ -54,17 +54,39 @@ export class OwnerClient {
   }
 
   /** Danh sách mã sân thuộc chủ sân đang đăng nhập */
-  async listOwnedFieldIds(bearerToken) {
+  async listOwnedFieldIds(bearerToken, venueId) {
     const venues = await this.request('/owner/venues', {
       headers: { Authorization: `Bearer ${bearerToken}` },
     });
-    return (Array.isArray(venues) ? venues : []).flatMap((venue) =>
+    return (Array.isArray(venues) ? venues : []).filter((venue) => !venueId || venue.id === venueId).flatMap((venue) =>
       (venue.fields ?? []).map((field) => field.id),
     );
   }
 
   breakerSnapshot() {
     return this.breaker.snapshot();
+  }
+
+  async getSession(bearerToken) {
+    return this.request('/internal/web/session', { headers: {
+      Authorization: `Bearer ${bearerToken}`, 'X-Owner-Service-Token': this.options.serviceToken,
+    } });
+  }
+
+  async getReviews(ids) {
+    if (!ids.length) return [];
+    return this.request(`/internal/web/reviews?ids=${encodeURIComponent(ids.join(','))}`, {
+      headers: { 'X-Owner-Service-Token': this.options.serviceToken },
+    });
+  }
+
+  // This POST is an idempotent projection, never a create-hold retry.
+  async publishProjection(eventId, booking) {
+    const response = await this.fetch(`${this.options.baseUrl}/internal/web/projections`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Owner-Service-Token': this.options.serviceToken },
+      body: JSON.stringify({ eventId, booking }), signal: AbortSignal.timeout(this.options.timeoutMs),
+    });
+    if (!response.ok) throw new Error(`Owner projection returned ${response.status}`);
   }
 
   async request(path, { headers = {} } = {}) {

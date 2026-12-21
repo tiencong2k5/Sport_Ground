@@ -8,6 +8,15 @@ import { ApiExceptionFilter } from './common/api-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  if (process.env.SPORTGROUND_DISTRIBUTED === '1') {
+    app.use((req: { url: string }, res: { status: (code: number) => { json: (body: unknown) => void } }, next: () => void) => {
+      if (/^\/api\/v1\/(?:bookings|owner\/bookings)(?:[/?]|$)/.test(req.url)) {
+        res.status(404).json({ message: 'Booking endpoints are served exclusively by Booking Service through Gateway' });
+        return;
+      }
+      next();
+    });
+  }
   const config = app.get(ConfigService);
 
   // Graceful shutdown
@@ -39,7 +48,7 @@ async function bootstrap() {
   // Railway PORT
   const port = Number(config.get('PORT', 3000));
 
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, process.env.BIND_ADDRESS ?? '0.0.0.0');
 
   console.log(`Application running on port ${port}`);
 }

@@ -18,8 +18,8 @@ function integer(name, fallback) {
 
 export function loadConfig() {
   return {
-    port: integer('BOOKING_PORT', 3013),
-    bind: process.env.BOOKING_BIND ?? '127.0.0.1',
+    port: integer('PORT', integer('BOOKING_PORT', 3013)),
+    bind: process.env.BOOKING_BIND ?? '0.0.0.0',
     databaseUrl: required('BOOKING_DATABASE_URL'),
     jwtSecret: required('JWT_SECRET', 24),
     owner: {

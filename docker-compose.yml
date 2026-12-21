@@ -116,10 +116,11 @@ services:
       OWNER_DATABASE_URL: "postgresql://owner_app:${OWNER_DB_PASSWORD:-ownerdemo123}@owner-db:5432/sport_ground_owner"
       OWNER_JWT_SECRET: "${JWT_SECRET:-demo-jwt-secret-change-me-0123456789}"
       OWNER_ALLOW_DEMO_FIXTURE: "1"
+      WEB_DEMO_PASSWORD: "${WEB_DEMO_PASSWORD:-}"
     depends_on:
       owner-migrate:
         condition: service_completed_successfully
-    entrypoint: ["node", "dist/be/src/owner/standalone/demo-fixture.js"]
+    entrypoint: ["node", "dist/be/src/integration/seed-web-demo.js"]
     restart: "no"
 
   # ---------- PostgreSQL cho ứng dụng web cũ (chỉ chạy khi gọi đích danh) ----------

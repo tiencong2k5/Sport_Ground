@@ -16,7 +16,7 @@ import {
 } from './policy.js';
 
 /** Trạng thái khách nhìn thấy trong lịch sử (bỏ các lượt giữ chỗ tạm) */
-const VISIBLE_STATUSES = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'];
+const VISIBLE_STATUSES = ['PENDING', 'CONFIRMED', 'COMPLETED', 'REJECTED', 'CANCELLED'];
 
 const OVERLAP_SQL = `tstzrange(start_at, end_at, '[)') && tstzrange($2::timestamptz, $3::timestamptz, '[)')`;
 
@@ -79,6 +79,16 @@ export class BookingService {
     try {
       quote = await this.owner.getOperationalQuote(input.fieldId, input.startAt, input.endAt);
       assertSlotCount(input.startAt, input.endAt, quote.slotMinutes);
+      // Bước 3: a failed snapshot write must not leave an unpriced hold behind.
+      const updated = await this.pool.query(
+        `UPDATE bookings SET total_price = $2, slot_minutes = $3, field_snapshot = $4::jsonb,
+          price_segments = $5::jsonb, quote_version = $6, updated_at = now()
+         WHERE id = $1 AND status = 'HOLD' AND hold_expires_at > now() RETURNING *`,
+        [hold.id, quote.totalPrice, quote.slotMinutes, JSON.stringify(quote.field ?? null),
+          JSON.stringify(quote.segments ?? []), quote.quoteVersion ?? null],
+      );
+      if (!updated.rows[0]) throw new HttpError(409, 'Lượt giữ chỗ đã thay đổi; vui lòng chọn lại', 'HOLD_NOT_ACTIVE');
+      return toView(updated.rows[0]);
     } catch (error) {
       if (this.safe) {
         await this.compensateHold(hold.id, user.id, error);
@@ -88,13 +98,6 @@ export class BookingService {
       throw error;
     }
 
-    // Bước 3
-    const updated = await this.pool.query(
-      `UPDATE bookings SET total_price = $2, slot_minutes = $3, updated_at = now()
-       WHERE id = $1 RETURNING *`,
-      [hold.id, quote.totalPrice, quote.slotMinutes],
-    );
-    return toView(updated.rows[0] ?? hold);
   }
 
   /** Hoàn tác bước 1: trả lại khung giờ đã giữ */
@@ -141,14 +144,19 @@ export class BookingService {
       throw error;
     }
 
+    if (Number(hold.total_price) !== Number(quote.totalPrice) ||
+        (hold.quote_version && hold.quote_version !== quote.quoteVersion)) {
+      throw new HttpError(409, 'Bảng giá đã thay đổi. Hãy bỏ giữ chỗ và chọn lại để xem giá mới trước khi xác nhận.', 'PRICE_CHANGED');
+    }
+
     return withTransaction(this.pool, async (client) => {
       const result = await client.query(
         `UPDATE bookings
-         SET status = 'PENDING', hold_expires_at = NULL, total_price = $3, slot_minutes = $4,
-             customer_name = $5, customer_phone = $6, note = $7, updated_at = now()
+          SET status = 'PENDING', hold_expires_at = NULL, total_price = $3, slot_minutes = $4,
+              customer_name = $5, customer_phone = $6, note = $7, customer_email = $8, updated_at = now()
          WHERE id = $1 AND user_id = $2 AND status = 'HOLD' AND hold_expires_at > now()
          RETURNING *`,
-        [hold.id, user.id, quote.totalPrice, quote.slotMinutes, contact.customerName, contact.customerPhone, contact.note],
+        [hold.id, user.id, hold.total_price, hold.slot_minutes, contact.customerName, contact.customerPhone, contact.note, user.email ?? null],
       );
       if (result.rowCount !== 1) {
         throw new HttpError(410, 'Lượt giữ chỗ vừa hết hạn; vui lòng chọn lại khung giờ', 'HOLD_EXPIRED');
@@ -187,7 +195,11 @@ export class BookingService {
       ),
       this.pool.query(`SELECT count(*)::int AS total FROM bookings WHERE ${where}`, [user.id, statuses]),
     ]);
-    return { items: items.rows.map((row) => toView(row)), total: total.rows[0].total, page, limit };
+    const reviews = typeof this.owner.getReviews === 'function' ? await this.owner.getReviews(items.rows.map((row) => row.id)) : [];
+    return { items: items.rows.map((row) => {
+      const review = reviews.find((item) => item.bookingId === row.id) ?? null;
+      return { ...toView(row), review, canReview: row.status === 'COMPLETED' && !review };
+    }), total: total.rows[0].total, page, limit };
   }
 
   /** Chi tiết một đơn của khách, kèm lịch sử trạng thái */
@@ -225,19 +237,26 @@ export class BookingService {
 
   /** Danh sách đơn của các sân thuộc chủ sân (hỏi Chủ sân để biết sân nào là của họ) */
   async ownerList(user, query) {
-    const { page, limit } = parsePaging(query);
+    const { page, limit } = parsePaging({ ...query, limit: query.pageSize ?? query.limit });
     const statuses = parseStatusFilter(query.status);
-    const fieldIds = await this.owner.listOwnedFieldIds(user.token);
-    if (fieldIds.length === 0) return { items: [], total: 0, page, limit };
-    const where = 'field_id = ANY($1::uuid[]) AND status = ANY($2)';
+    let fieldIds = await this.owner.listOwnedFieldIds(user.token, query.venueId);
+    if (query.fieldId) fieldIds = fieldIds.filter((id) => id === query.fieldId);
+    if (fieldIds.length === 0) return { items: [], total: 0, page, limit, pageSize: limit };
+    const params = [fieldIds, statuses];
+    let where = 'field_id = ANY($1::uuid[]) AND status = ANY($2)';
+    const from = parseVnDate(query.from);
+    const to = parseVnDate(query.to);
+    if (from && to && from > to) throw new HttpError(400, 'from phải trước hoặc bằng to', 'VALIDATION');
+    if (from) { params.push(from); where += ` AND end_at > $${params.length}`; }
+    if (to) { params.push(new Date(to.getTime() + 86400000)); where += ` AND start_at < $${params.length}`; }
     const [items, total] = await Promise.all([
       this.pool.query(
-        `SELECT * FROM bookings WHERE ${where} ORDER BY start_at ASC LIMIT $3 OFFSET $4`,
-        [fieldIds, statuses, limit, (page - 1) * limit],
+        `SELECT * FROM bookings WHERE ${where} ORDER BY start_at ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, (page - 1) * limit],
       ),
-      this.pool.query(`SELECT count(*)::int AS total FROM bookings WHERE ${where}`, [fieldIds, statuses]),
+      this.pool.query(`SELECT count(*)::int AS total FROM bookings WHERE ${where}`, params),
     ]);
-    return { items: items.rows.map((row) => toView(row)), total: total.rows[0].total, page, limit };
+    return { items: items.rows.map((row) => toView(row)), total: total.rows[0].total, page, limit, pageSize: limit };
   }
 
   /** QT5: chủ sân duyệt (CONFIRMED) hoặc từ chối (REJECTED) đơn đang chờ */
@@ -260,7 +279,7 @@ export class BookingService {
     }
     const blocked = ownerDecisionBlockedReason(booking, target);
     if (blocked) throw new HttpError(409, blocked, 'INVALID_STATUS');
-    const defaultReason = target === 'CONFIRMED' ? 'Chủ sân xác nhận' : 'Chủ sân từ chối';
+    const defaultReason = target === 'COMPLETED' ? 'Chủ sân hoàn tất lượt chơi' : target === 'CONFIRMED' ? 'Chủ sân xác nhận' : 'Chủ sân từ chối';
     return this.transition(booking, target, user.id, reason ?? defaultReason);
   }
 
@@ -330,6 +349,16 @@ function parseStatusFilter(status) {
   return [status];
 }
 
+function parseVnDate(value) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new HttpError(400, 'Ngày phải có dạng YYYY-MM-DD', 'VALIDATION');
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (!Number.isFinite(date.getTime()) || new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 10) !== value) {
+    throw new HttpError(400, 'Ngày không hợp lệ', 'VALIDATION');
+  }
+  return date;
+}
+
 function newCode() {
   return `BK-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`;
 }
@@ -339,6 +368,7 @@ export function toView(row, now = new Date()) {
   return {
     id: row.id,
     code: row.code,
+    bookingCode: row.code,
     userId: row.user_id,
     fieldId: row.field_id,
     startAt: new Date(row.start_at).toISOString(),
@@ -349,6 +379,15 @@ export function toView(row, now = new Date()) {
     totalPrice: row.total_price === null || row.total_price === undefined ? null : Number(row.total_price),
     customerName: row.customer_name ?? null,
     customerPhone: row.customer_phone ?? null,
+    customerEmail: row.customer_email ?? null,
+    user: { id: row.user_id, name: row.customer_name ?? '', email: row.customer_email ?? '', phone: row.customer_phone ?? null },
+    field: row.field_snapshot ?? null,
+    priceSegments: row.price_segments ?? [],
+    quoteVersion: row.quote_version ?? null,
+    rejectReason: row.status_reason ?? null,
+    cancellationReason: row.status_reason ?? null,
+    cancelReason: row.status === 'CANCELLED' ? row.status_reason ?? null : null,
+    cancelledAt: row.status === 'CANCELLED' ? new Date(row.updated_at).toISOString() : null,
     note: row.note ?? null,
     statusReason: row.status_reason ?? null,
     canCancel: ['PENDING', 'CONFIRMED'].includes(row.status) && blocked === null,

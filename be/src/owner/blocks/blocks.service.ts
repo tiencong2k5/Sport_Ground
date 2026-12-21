@@ -64,7 +64,7 @@ export class BlocksService {
             orderBy: { startAt: 'asc' },
           });
 
-          if (conflicts.length > 0 && !input.rejectConflicting) {
+          if (conflicts.length > 0 && (!input.rejectConflicting || process.env.SPORTGROUND_DISTRIBUTED === '1')) {
             throw new ConflictException({
               statusCode: 409,
               message: `Có ${conflicts.length} đơn đặt trùng thời gian bảo trì`,

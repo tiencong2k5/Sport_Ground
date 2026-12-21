@@ -145,7 +145,7 @@ export class AvailabilityService {
         return { date, dayOfWeek, isClosed: true, openMinute: null, closeMinute: null, slots: [] };
       }
       const openMinute = timeToMinute(hours.openTime);
-      const closeMinute = timeToMinute(hours.closeTime);
+      const closeMinute = timeRangeEndMinute(hours.closeTime);
       const slots: Slot[] = [];
       for (
         let minute = openMinute;
@@ -217,7 +217,7 @@ export class AvailabilityService {
     const hours = field.operatingHours.find((item) => item.dayOfWeek === start.dayOfWeek);
     if (!hours || hours.isClosed) throw new BadRequestException('Sân nghỉ vào ngày này');
     const openMinute = timeToMinute(hours.openTime);
-    const closeMinute = timeToMinute(hours.closeTime);
+    const closeMinute = timeRangeEndMinute(hours.closeTime);
     if (start.minute < openMinute || endMinute > closeMinute) {
       throw new BadRequestException(
         `Sân chỉ mở từ ${formatMinute(openMinute)} đến ${formatMinute(closeMinute)}`,

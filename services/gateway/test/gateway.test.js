@@ -39,6 +39,11 @@ const call = (path, headers = {}) => fetch(`${gateway}${path}`, { headers });
 const auth = { Authorization: `Bearer ${token}` };
 
 describe('Gateway', () => {
+  it('routes login, registration, catalog and supporting UI modules to Owner', async () => {
+    for (const path of ['/api/v1/auth/login', '/api/v1/owner/register', '/api/v1/fields/search', '/api/v1/admin/dashboard', '/api/v1/reviews', '/api/v1/complaints', '/api/v1/notifications']) {
+      assert.equal((await (await call(path)).json()).service, 'owner');
+    }
+  });
   it('định tuyến /api/v1/bookings sang Đặt sân, giữ nguyên đường dẫn, gắn X-Request-Id', async () => {
     const res = await call('/api/v1/bookings?page=1', auth);
     const body = await res.json();

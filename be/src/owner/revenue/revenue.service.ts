@@ -49,7 +49,7 @@ export class RevenueService {
     const rangeEnd = vnDateMinuteToInstant(addDays(to, 1), 0);
     const filters = Prisma.sql`
       c."ownerId" = ${ownerId}::uuid
-      AND b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+      AND b."status" IN (${BookingStatus.CONFIRMED}::"BookingStatus", ${BookingStatus.COMPLETED}::"BookingStatus")
       AND b."startAt" >= ${rangeStart}
       AND b."startAt" < ${rangeEnd}
       ${query.venueId ? Prisma.sql`AND c."id" = ${query.venueId}::uuid` : Prisma.empty}
@@ -118,19 +118,19 @@ export class RevenueService {
     }>>`
       SELECT
         COALESCE(SUM(b."totalPrice") FILTER (
-          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+          WHERE b."status" IN (${BookingStatus.CONFIRMED}::"BookingStatus", ${BookingStatus.COMPLETED}::"BookingStatus")
             AND b."startAt" >= ${dayStart} AND b."startAt" < ${dayEnd}
         ), 0)::float8 AS "todayRevenue",
         COUNT(*) FILTER (
-          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+          WHERE b."status" IN (${BookingStatus.CONFIRMED}::"BookingStatus", ${BookingStatus.COMPLETED}::"BookingStatus")
             AND b."startAt" >= ${dayStart} AND b."startAt" < ${dayEnd}
         )::int AS "todayBookings",
         COALESCE(SUM(b."totalPrice") FILTER (
-          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+          WHERE b."status" IN (${BookingStatus.CONFIRMED}::"BookingStatus", ${BookingStatus.COMPLETED}::"BookingStatus")
             AND b."startAt" >= ${monthStart} AND b."startAt" < ${nextMonthStart}
         ), 0)::float8 AS "monthRevenue",
         COUNT(*) FILTER (
-          WHERE b."status" = ${BookingStatus.CONFIRMED}::"BookingStatus"
+          WHERE b."status" IN (${BookingStatus.CONFIRMED}::"BookingStatus", ${BookingStatus.COMPLETED}::"BookingStatus")
             AND b."startAt" >= ${monthStart} AND b."startAt" < ${nextMonthStart}
         )::int AS "monthBookings",
         (

@@ -12,4 +12,4 @@ COPY shared /app/shared
 RUN ./node_modules/.bin/prisma generate --config prisma.owner.config.ts && ./node_modules/.bin/tsc -p tsconfig.json --incremental false
 USER node
 EXPOSE 3012
-ENTRYPOINT ["node", "dist/be/src/owner/standalone/main.js"]
+CMD ["node", "dist/be/src/integration/owner-web-main.js"]

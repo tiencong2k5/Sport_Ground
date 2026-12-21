@@ -6,11 +6,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
-    port: 8080,
+    port: 5173,
     allowedHosts: [process.env.RAILWAY_PUBLIC_DOMAIN].filter(Boolean) as string[],
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: process.env.GATEWAY_URL ?? 'http://localhost:8080',
         changeOrigin: true,
       },
     },

@@ -14,11 +14,13 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ComplaintsModule } from './complaints/complaints.module';
 import { RealtimeDemoModule } from './realtime-demo/realtime-demo.module';
+import { WebIntegrationModule } from './integration/web-integration.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: process.env.SPORTGROUND_DISTRIBUTED === '1',
       envFilePath: [
         resolve(__dirname, '../../.env.local'),
         resolve(__dirname, '../.env'),
@@ -47,7 +49,7 @@ import { RealtimeDemoModule } from './realtime-demo/realtime-demo.module';
     UsersModule,
     AuthModule,
     FieldsModule,
-    BookingsModule,
+    ...(process.env.SPORTGROUND_DISTRIBUTED === '1' ? [WebIntegrationModule] : [BookingsModule]),
     HealthModule,
     OwnerModule,
     AdminModule,

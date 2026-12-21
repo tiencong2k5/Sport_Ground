@@ -14,7 +14,7 @@
           "// Tạo access token HS256 từ jwtSecret (giống demo-tokens.js) và chọn khung giờ ngẫu nhiên trong tương lai",
           "function b64url(words) { return cryptoJs.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_'); }",
           "function sign(sub) {",
-          "  const secret = pm.collectionVariables.get('jwtSecret');",
+          "  const secret = pm.variables.get('jwtSecret');",
           "  const header = b64url(cryptoJs.enc.Utf8.parse(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));",
           "  const now = Math.floor(Date.now() / 1000);",
           "  const payload = b64url(cryptoJs.enc.Utf8.parse(JSON.stringify({ sub, tokenUse: 'access', tokenVersion: 0, iat: now, exp: now + 7200 })));",

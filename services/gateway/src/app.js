@@ -14,9 +14,13 @@ export function createGateway(config, { log = () => undefined } = {}) {
 
   // Bảng định tuyến: tiền tố đường dẫn -> dịch vụ. Thứ tự quan trọng: cụ thể trước, chung sau.
   const routes = [
+    { prefix: '/api/v1/owner/register', service: 'owner', auth: false },
     { prefix: '/api/v1/owner/bookings', service: 'booking', auth: true },
     { prefix: '/api/v1/bookings', service: 'booking', auth: true },
     { prefix: '/api/v1/owner', service: 'owner', auth: true },
+    // Supporting UI modules (auth, catalog, admin, reviews, complaints) live in
+    // Owner's web application. Their controllers enforce their own roles.
+    { prefix: '/api/v1', service: 'owner', auth: false },
   ];
   const targets = { booking: config.bookingUrl, owner: config.ownerUrl };
   const matchRoute = (path) => routes.find((route) => path === route.prefix || path.startsWith(`${route.prefix}/`));

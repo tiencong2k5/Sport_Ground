@@ -19,12 +19,18 @@ docker compose up --build
 - Đặt sân, Gateway, Docker Compose: `docs/booking-service.md`
 - Chủ sân: `docs/owner-service.md`
 
+## Giao diện qua Gateway và deploy
+
+Giao diện hiện tại gọi Gateway 8080 khi chạy Vite. Sau khi các service healthy, chạy `npm --prefix fe ci` rồi `npm --prefix fe run dev`. Muốn đăng nhập tài khoản demo, cấu hình `WEB_DEMO_PASSWORD` riêng trước khi seed; không có mật khẩu demo mặc định.
+
+Kiến trúc, phần bổ sung so với báo cáo, cấu hình Railway/Vercel và giới hạn hiện tại: [Hướng dẫn triển khai](docs/deploy-gateway-web.md). Kết quả chạy thử: [QA tích hợp](docs/qa/gateway-web-verification.md).
+
 ## Yêu cầu
 
 - Node.js 22 trở lên và npm.
 - Docker Desktop (hoặc PostgreSQL 17 chạy cục bộ).
 
-## Chạy lần đầu
+## Chạy bản monolith cũ (tùy chọn)
 
 1. Khởi động PostgreSQL:
 

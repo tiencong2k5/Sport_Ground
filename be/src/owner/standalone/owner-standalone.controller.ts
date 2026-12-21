@@ -119,7 +119,8 @@ export class OwnerIntegrationController {
 
     const field = await this.db.sportField.findFirst({
       where: { id: fieldId, isActive: true, complex: { status: 'ACTIVE' } },
-      select: { operatingHours: { where: { dayOfWeek: dayOfWeekOf(startVn.date) }, take: 1 } },
+      include: { operatingHours: { where: { dayOfWeek: dayOfWeekOf(startVn.date) }, take: 1 },
+        complex: true, sportType: true, images: { orderBy: { displayOrder: 'asc' } } },
     });
     if (!field) throw new NotFoundException('Active field not found');
     const hour = field.operatingHours[0];
@@ -138,6 +139,16 @@ export class OwnerIntegrationController {
     });
     if (blocked) throw new ConflictException('Field is blocked');
     const price = await this.pricing.quote(fieldId, startAt, endAt);
-    return { fieldId, startAt: startAt.toISOString(), endAt: endAt.toISOString(), slotMinutes: hour.slotDuration, ...price };
+    return { fieldId, startAt: startAt.toISOString(), endAt: endAt.toISOString(), slotMinutes: hour.slotDuration, ...price,
+      ...(field.complex ? { field: {
+        id: field.id, name: field.name, sportType: field.sportType.name, description: field.description,
+        isActive: field.isActive, imageUrls: field.images.map((image) => image.imageUrl),
+        location: [field.complex.address, field.complex.district, field.complex.province].filter(Boolean).join(', '),
+        pricePerHour: price.totalPrice / (duration / 60),
+        venue: { id: field.complex.id, name: field.complex.name, address: field.complex.address,
+          district: field.complex.district, city: field.complex.province,
+          latitude: field.complex.latitude, longitude: field.complex.longitude },
+      } } : {}),
+    };
   }
 }

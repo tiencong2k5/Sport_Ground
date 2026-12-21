@@ -56,7 +56,7 @@
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "description": "HOLD_NOT_ACTIVE hoặc sân vừa bị khóa (FIELD_UNAVAILABLE)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "HOLD_NOT_ACTIVE; FIELD_UNAVAILABLE; PRICE_CHANGED: release and accept a new quote before confirming", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "410": { "description": "HOLD_EXPIRED: quá 5 phút giữ chỗ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "503": { "description": "Chủ sân không khả dụng; chỗ giữ được GIỮ NGUYÊN để khách thử lại khi còn hạn", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
           "504": { "$ref": "#/components/responses/Timeout" }
@@ -177,6 +177,65 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         }
       }
+    },
+    "/owner/bookings/{id}/complete": {
+      "patch": {
+        "tags": [
+          "Chủ sân"
+        ],
+        "summary": "Complete a confirmed booking after its ending time",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed after ending time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "INVALID_STATUS: đơn chưa CONFIRMED hoặc chưa kết thúc giờ chơi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Không kiểm tra được quyền sở hữu sân; đơn giữ nguyên",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -185,7 +244,7 @@
     },
     "parameters": {
       "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-      "Status": { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "CONFIRMED", "REJECTED", "CANCELLED"] } },
+      "Status": { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "CONFIRMED", "COMPLETED", "REJECTED", "CANCELLED"] } },
       "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
       "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
     },
@@ -247,11 +306,16 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "code": { "type": "string", "example": "BK-MJ1ABC-1A2B3C" },
+          "bookingCode": {"type": "string"},
+          "field": {"type": "object", "description": "Public field snapshot captured by Owner at hold creation"},
+          "priceSegments": {"type": "array", "items": {"type": "object"}},
+          "quoteVersion": {"type": "string", "nullable": true},
+          "customerEmail": {"type": "string", "nullable": true},
           "userId": { "type": "string", "format": "uuid" },
           "fieldId": { "type": "string", "format": "uuid" },
           "startAt": { "type": "string", "format": "date-time" },
           "endAt": { "type": "string", "format": "date-time" },
-          "status": { "type": "string", "enum": ["HOLD", "PENDING", "CONFIRMED", "REJECTED", "CANCELLED", "EXPIRED", "RELEASED"] },
+          "status": { "type": "string", "enum": ["HOLD", "PENDING", "CONFIRMED", "COMPLETED", "REJECTED", "CANCELLED", "EXPIRED", "RELEASED"] },
           "holdExpiresAt": { "type": "string", "format": "date-time", "nullable": true },
           "slotMinutes": { "type": "integer", "nullable": true },
           "totalPrice": { "type": "number", "nullable": true },

@@ -9,8 +9,8 @@ const number = (name, fallback) => (process.env[name] ? Number(process.env[name]
 
 // Địa chỉ các dịch vụ lấy từ biến môi trường
 const config = {
-  port: number('GATEWAY_PORT', 8080),
-  bind: process.env.GATEWAY_BIND ?? '127.0.0.1',
+  port: number('PORT', number('GATEWAY_PORT', 8080)),
+  bind: process.env.GATEWAY_BIND ?? '0.0.0.0',
   bookingUrl: required('BOOKING_SERVICE_URL'),
   ownerUrl: required('OWNER_SERVICE_URL'),
   jwtSecret: required('JWT_SECRET', 24),

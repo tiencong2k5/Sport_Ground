@@ -13,7 +13,8 @@ export const OCCUPYING_STATUSES = ['HOLD', 'PENDING', 'CONFIRMED'];
 const TRANSITIONS = {
   HOLD: ['PENDING', 'EXPIRED', 'RELEASED'],
   PENDING: ['CONFIRMED', 'REJECTED', 'CANCELLED'],
-  CONFIRMED: ['CANCELLED'],
+  CONFIRMED: ['CANCELLED', 'COMPLETED'],
+  COMPLETED: [],
   REJECTED: [],
   CANCELLED: [],
   EXPIRED: [],
@@ -109,6 +110,9 @@ export function ownerDecisionBlockedReason(booking, target, now = new Date()) {
   }
   if (target === 'CONFIRMED' && new Date(booking.start_at ?? booking.startAt) <= now) {
     return 'Không thể duyệt đơn đã quá giờ bắt đầu';
+  }
+  if (target === 'COMPLETED' && new Date(booking.end_at ?? booking.endAt) > now) {
+    return 'Chỉ hoàn thành đơn sau khi đã hết giờ chơi';
   }
   return null;
 }
