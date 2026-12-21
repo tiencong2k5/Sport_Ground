@@ -28,4 +28,10 @@ Completion smoke chỉnh thời gian của fixture tại **Booking DB** để m�
 
 Tái hiện với demo stack riêng: truyền `ALLOW_WEB_SMOKE=1`, `WEB_DEMO_PASSWORD` qua environment cho container Booking và chạy các script trong `services/booking-service/scripts`. Fault smoke chạy ba lần theo thứ tự `prepare`, `outage`, `recover`. Không chạy các script tạo fixture trên dữ liệu production.
 
-Chưa kiểm chứng: deploy thật Railway/Vercel; upload Cloudinary/email Resend khi chưa có cấu hình; mọi trang và mọi trình duyệt/responsive; toàn bộ race giữa bảo trì Owner và xác nhận Booking; di chuyển dữ liệu cũ; tải lớn/nhiều replica. Lịch/dashboard dùng projection có thể trễ, nguồn chuẩn chống trùng vẫn tại Booking.
+## Kết quả Railway thực tế
+
+Project `d1bf8ca1-3cdd-45c9-ae7b-4a96de932527`, environment `production`; Gateway `https://gateway-production-3152fd7b.up.railway.app`. Cả năm thành phần SUCCESS; hai DB PostgreSQL 17.12; Owner/Booking không có public domain, hai DB không có TCP proxy công khai. Config plan sau apply không có drift.
+
+`test/cloud-gateway-smoke.cjs`: **14/14 check HTTP đạt** qua Gateway công khai, gồm health, catalog rỗng, API nội bộ 404, thiếu JWT 401, đăng ký/login CUSTOMER, session Owner, danh sách Booking, chặn quyền Owner/Admin 403, yêu cầu giữ mã sân không tồn tại 404. Tạo một CUSTOMER thử, không seed tài khoản quản trị/catalog. Không ghi JWT/mật khẩu vào Git; không thấy `projection_deferred` trong log Booking của lần kiểm tra. Owner deployment `fc10215d-e368-4259-bc82-e7161fded7ce` chạy commit `3ffebae` có bản sửa hold chưa có quote.
+
+Chưa kiểm chứng: deploy Vercel; đặt sân trên cloud có catalog thật; upload Cloudinary/email Resend khi chưa có cấu hình; mọi trang và mọi trình duyệt/responsive; toàn bộ race giữa bảo trì Owner và xác nhận Booking; di chuyển dữ liệu cũ; tải lớn/nhiều replica. Lịch/dashboard dùng projection có thể trễ, nguồn chuẩn chống trùng vẫn tại Booking.

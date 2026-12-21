@@ -28,5 +28,5 @@ async function call(path, { method = 'GET', token, body, expected = 200 } = {}) 
   await call('/api/v1/bookings/holds', { method: 'POST', token: accessToken, expected: 404,
     body: { fieldId: randomUUID(), startAt: `${date}T10:00:00+07:00`, endAt: `${date}T11:00:00+07:00` } });
   assert.equal((await call('/api/v1/bookings', { token: accessToken })).total, 0);
-  console.log(JSON.stringify({ result: 'passed', checks, base, scenario: 'live health, registration/login, session, Booking roles, internal isolation, invalid-field compensation', note: 'Created one CUSTOMER smoke fixture; no catalog/admin seed' }));
+  console.log(JSON.stringify({ result: 'passed', checks, base, scenario: 'live health, registration/login, session, Booking roles, internal isolation, invalid-field rejection', note: 'Created one CUSTOMER smoke fixture; no catalog/admin seed' }));
 })().catch((error) => { console.error(error.message); process.exitCode = 1; });

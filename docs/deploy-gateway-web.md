@@ -65,6 +65,8 @@ Thiết lập shared variable `FRONTEND_ORIGIN` bằng origin production Vercel.
 
 Owner chạy Prisma migrate trước deploy; Booking chạy SQL migration khi khởi động. Không tự nối DB monolith/Neon cũ vào bản này. Nếu cần dữ liệu cũ, lập bước chuyển dữ liệu và ánh xạ UUID trước; migration schema không tự chuyển dữ liệu giữa các DB.
 
+Cấu hình khóa image PostgreSQL 17 và `PGDATA=/var/lib/postgresql/data/pgdata17`. Railway có thể khởi tạo thư mục mặc định bằng PostgreSQL 18 trước khi áp image tùy chọn; cluster 17 dùng thư mục riêng trên volume để tránh lỗi khác phiên bản. Không đổi PGDATA của một DB đã có dữ liệu để xử lý nâng cấp: phải sao lưu và có quy trình chuyển dữ liệu phù hợp.
+
 Không tự seed tài khoản demo lên production. Với môi trường demo riêng, có thể chạy `dist/be/src/integration/seed-web-demo.js` trong container Owner sau khi đặt rõ `OWNER_ALLOW_DEMO_FIXTURE=1` và mật khẩu demo riêng trong môi trường chạy job.
 
 Upload ảnh cần `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` trên Owner. Email cần `RESEND_API_KEY`, `EMAIL_FROM`. Chưa cấu hình thì upload ảnh báo chưa sẵn sàng, email tắt; không coi hai tích hợp ngoài này đã được nghiệm thu. Không đưa các khóa này sang frontend.
@@ -81,4 +83,8 @@ Sau khi có domain Vercel, cập nhật `FRONTEND_ORIGIN` Railway và redeploy O
 
 Kết quả đã thực hiện được ghi tại [QA tích hợp](qa/gateway-web-verification.md). Báo cáo QA phân biệt test đơn vị, HTTP trên hai DB thật và test giao diện, cùng các giới hạn chưa kiểm tra.
 
-Tại thời điểm chuẩn bị mã, CLI Railway và Vercel đều chưa đăng nhập. Hai plugin đã cài nhưng công cụ triển khai chưa xuất hiện trong phiên đang làm việc. Chưa tạo được bản deploy hoặc URL cloud mới; cấu hình build thành công không có nghĩa đã deploy production.
+Railway đã triển khai tại [project SportGround](https://railway.com/project/d1bf8ca1-3cdd-45c9-ae7b-4a96de932527), environment `production`, trong workspace `tuyennq277's Projects`. Gateway: [gateway-production-3152fd7b.up.railway.app](https://gateway-production-3152fd7b.up.railway.app/health). Owner, Booking, Gateway và hai DB đều SUCCESS; health của hai dịch vụ qua Gateway trả 200. Hai DB chạy PostgreSQL 17.12. Owner/Booking không có public domain, DB không có public TCP proxy.
+
+Cloud có 14 kiểm tra HTTP đạt; tạo một CUSTOMER thử với mật khẩu ngẫu nhiên chỉ giữ trong bộ nhớ. Chưa nạp admin, owner hay sân mẫu; chưa chuyển dữ liệu cũ. Bản sửa projection ở commit `3ffebae` đã chạy trên Owner. Kết quả này chưa thay thế nghiệm thu đặt sân trên cloud khi có catalog thật.
+
+Vercel **chưa triển khai**: phiên đăng nhập chưa có, các lần đăng nhập social hiện trả `Account not found`. Cần người dùng hoàn tất đăng nhập/tạo tài khoản Vercel. Shared `FRONTEND_ORIGIN` Railway đang là `https://sportground.invalid` để giữ chỗ cấu hình; thay bằng origin Vercel thực rồi triển khai Owner/Gateway trước khi nghiệm thu giao diện. CLI Railway đã được người dùng cho phép trong đúng workspace; không cần gửi token/mật khẩu vào hội thoại.
