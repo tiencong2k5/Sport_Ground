@@ -2,11 +2,13 @@
 // Gateway; this script does not connect to Owner's database or print credentials.
 import assert from 'node:assert/strict';
 const base = process.env.BASE_URL ?? 'http://gateway:8080';
+const healthBase = process.env.SERVICE_HEALTH_BASE_URL ?? base;
 const password = process.env.WEB_DEMO_PASSWORD;
 if (process.env.ALLOW_WEB_SMOKE !== '1' || !password) throw new Error('Set ALLOW_WEB_SMOKE=1 and WEB_DEMO_PASSWORD for an isolated demo stack');
 let checks = 0;
 async function request(path, { token, method = 'GET', body, expected = 200 } = {}) {
-  const response = await fetch(`${base}${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+  const target = path.startsWith('/services/') ? healthBase : base;
+  const response = await fetch(`${target}${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
   const data = response.status === 204 ? null : await response.json();
   assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(data)}`);
